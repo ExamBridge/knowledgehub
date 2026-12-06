@@ -95,7 +95,8 @@
       CLOUD_URL: 'knowledgehub_cloud_url_v3'
     };
 
-    let CLOUD_API_URL = localStorage.getItem(STORAGE_KEYS.CLOUD_URL) || '';
+    const DEFAULT_CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbxyYcylfP0lT__4ZyNz4qMsqLAjghflwTRKWa7mBkEkNXODvmQCGPa2gzdy9TFmP23O/exec';
+    let CLOUD_API_URL = localStorage.getItem(STORAGE_KEYS.CLOUD_URL) || DEFAULT_CLOUD_API_URL;
 
     // ============================================================================
     // 1. PRELOADED STARTER DATABASE (2 CATEGORIES, 24 QUESTIONS)
@@ -1518,30 +1519,43 @@
 
     function renderMasterPanel() {
       const tabs = [
-        { id: 'import', label: '📥 Import HTML / Bulk' },
+        { id: 'bank', label: `📚 Questions (${state.db.questions.length})` },
+        { id: 'import', label: '📥 Import HTML' },
         { id: 'categories', label: `🗂️ Categories (${state.db.categories.length})` },
-        { id: 'bank', label: `📚 Question Bank (${state.db.questions.length})` },
         { id: 'cloud', label: '☁️ Cloud & Backup' }
       ];
 
       let body = '';
-      if (state.masterTab === 'import') body = renderMasterImportTab();
+      if (state.masterTab === 'bank') body = renderMasterBankTab();
+      else if (state.masterTab === 'import') body = renderMasterImportTab();
       else if (state.masterTab === 'categories') body = renderMasterCategoriesTab();
-      else if (state.masterTab === 'bank') body = renderMasterBankTab();
       else body = renderMasterCloudTab();
 
       return `
         <header class="safe-top shrink-0 bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
           <span class="font-extrabold text-sm sm:text-base truncate">⚙️ KnowledgeHub Master</span>
-          <button onclick="navigate('#home')" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-xs font-bold">← Back to Home</button>
+          <button type="button" onclick="navigate('#home')" class="px-3.5 py-2 rounded-lg bg-indigo-600 text-xs font-bold cursor-pointer">← Back to Home</button>
         </header>
-        <div class="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
-          ${tabs.map(t => `<button onclick="state.masterTab='${t.id}'; render();" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${state.masterTab === t.id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${t.label}</button>`).join('')}
+        <div class="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2.5">
+          <div class="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-2">
+            ${tabs.map(t => `
+              <button
+                type="button"
+                onclick="switchMasterTab('${t.id}')"
+                class="min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer flex items-center justify-center text-center transition active:scale-[0.98] ${state.masterTab === t.id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'}"
+              >${t.label}</button>
+            `).join('')}
+          </div>
         </div>
         <main class="scroll-body safe-bottom p-4 sm:p-6">
           <div class="max-w-5xl mx-auto space-y-5">${body}</div>
         </main>
       `;
+    }
+
+    function switchMasterTab(tabId) {
+      state.masterTab = tabId;
+      render();
     }
 
     // --- MASTER TAB 1: IMPORT HTML / BULK ---
@@ -1854,34 +1868,41 @@
 
     // --- MASTER TAB 4: CLOUD & BACKUP ---
     function renderMasterCloudTab() {
+      const statusBadge = state.isSyncing
+        ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">⏳ Syncing...</span>'
+        : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">● ${esc(state.syncStatus)}</span>`;
+
       return `
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            <h3 class="font-extrabold text-base">☁️ Google Apps Script Cloud Sync</h3>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-extrabold text-base">☁️ Google Apps Script Cloud Sync</h3>
+              ${statusBadge}
+            </div>
             <div>
               <label class="block text-xs font-bold text-slate-500 mb-1">Web App URL (ending in /exec)</label>
-              <input id="c-url" type="url" value="${esc(CLOUD_API_URL)}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+              <input id="c-url" type="url" value="${esc(CLOUD_API_URL)}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
             </div>
             <div class="flex flex-wrap gap-2">
-              <button onclick="saveCloudUrlOnly()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold">Save URL</button>
-              <button onclick="saveCloudUrlOnly(); pushToCloud('Database pushed!');" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">⬆ Push to Cloud</button>
-              <button onclick="saveCloudUrlOnly(); pullFromCloud(false);" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">⬇ Pull from Cloud</button>
+              <button type="button" onclick="saveCloudUrlOnly(); testCloudConnection();" class="min-h-[40px] px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold cursor-pointer">🔌 Test Connection</button>
+              <button type="button" onclick="saveCloudUrlOnly(); pushToCloud('Database pushed!');" class="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">⬆ Push to Cloud</button>
+              <button type="button" onclick="saveCloudUrlOnly(); pullFromCloud(false);" class="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">⬇ Pull from Cloud</button>
             </div>
             <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
               <label class="block text-xs font-bold text-slate-500 mb-1">Change Master PIN</label>
               <div class="flex gap-2">
                 <input id="c-pin" type="text" value="${esc(state.db.settings.masterPin || '1234')}" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm" />
-                <button onclick="updateMasterPin()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Update PIN</button>
+                <button type="button" onclick="updateMasterPin()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer">Update PIN</button>
               </div>
             </div>
           </div>
 
           <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
             <h3 class="font-extrabold text-base">💾 JSON Backup &amp; Restore</h3>
-            <p class="text-xs text-slate-500">Download a complete offline copy of your categories and questions, or restore from a saved `.json` file.</p>
+            <p class="text-xs text-slate-500">Download a complete offline copy of your categories and questions, or restore from a saved <code>.json</code> file.</p>
             <div class="flex flex-wrap gap-2">
-              <button onclick="downloadBackup()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">⬇ Download JSON Backup</button>
-              <label class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold cursor-pointer">
+              <button type="button" onclick="downloadBackup()" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">⬇ Download JSON Backup</button>
+              <label class="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold cursor-pointer flex items-center">
                 ⬆ Restore JSON Backup
                 <input type="file" accept=".json" onchange="restoreBackup(event)" class="hidden" />
               </label>
@@ -1892,9 +1913,36 @@
     }
 
     function saveCloudUrlOnly() {
-      const val = (document.getElementById('c-url')?.value || '').trim();
+      const val = (document.getElementById('c-url')?.value || '').trim() || DEFAULT_CLOUD_API_URL;
       CLOUD_API_URL = val;
       localStorage.setItem(STORAGE_KEYS.CLOUD_URL, val);
+    }
+
+    async function testCloudConnection() {
+      if (!CLOUD_API_URL) return showToast('Enter a Google Apps Script URL first.', 'warning');
+      if (!navigator.onLine) {
+        state.syncStatus = 'Offline';
+        showToast('No internet connection.', 'warning');
+        render();
+        return;
+      }
+      state.isSyncing = true;
+      state.syncStatus = 'Testing...';
+      render();
+      try {
+        const res = await fetch(`${CLOUD_API_URL}?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const qCount = Array.isArray(data.questions) ? data.questions.length : 0;
+        state.syncStatus = 'Connected';
+        showToast(`Connected! Cloud DB has ${qCount} question(s).`, 'success');
+      } catch {
+        state.syncStatus = 'Connection Failed';
+        showToast('Could not reach Google Apps Script. Check deployment permissions.', 'error');
+      } finally {
+        state.isSyncing = false;
+        render();
+      }
     }
 
     function updateMasterPin() {
