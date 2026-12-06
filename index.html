@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PSC &amp; UPSC Master — Competitive Exam Portal</title>
+  <title>KnowledgeHub — PSC &amp; Current Affairs Portal</title>
 
   <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,7 +25,7 @@
           fontFamily: {
             sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
             mono: ['JetBrains Mono', 'monospace'],
-          },
+          }
         }
       }
     };
@@ -61,283 +61,226 @@
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased selection:bg-indigo-500 selection:text-white">
-  <!-- Main App Shell -->
+  <!-- Main App Container -->
   <div id="app" class="w-full h-full flex flex-col"></div>
 
-  <!-- Global Modal Container -->
+  <!-- Global Modal Root -->
   <div id="modal-root" class="fixed inset-0 z-50 hidden"></div>
 
-  <!-- Global Toast Container -->
+  <!-- Global Toast Root -->
   <div id="toast-root" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
 
   <script>
     /**
      * ============================================================================
-     * PSC & UPSC MASTER — COMPETITIVE EXAM LEARNING & MCQ PORTAL
+     * KNOWLEDGEHUB — PSC & CURRENT AFFAIRS PORTAL
      * ============================================================================
-     * - No class/grade system: instant entry into Kerala PSC, UPSC & GK prep
-     * - Built-in Question Bank + Fisher-Yates Random Selection Engine
-     * - Practice Mode (instant feedback) & Exam Mode (timed + negative marking)
-     * - Mistake Notebook with "Mark as Mastered" & "Retry All Mistakes"
-     * - Android WebView-safe shell, hash routing, window.handleAndroidBack()
+     * Single-file web & Android WebView APK application.
+     * Features:
+     *  - 2 Default Categories: PSC & Current Affairs (extensible in Master)
+     *  - 24 Preloaded Questions (14 PSC + 10 Current Affairs 2026)
+     *  - Fisher-Yates Random Quiz Engine (Practice Mode & Timed Exam Mode)
+     *  - Pause/Resume Exam + Android Back Button Support (window.handleAndroidBack)
+     *  - Mistake Notebook with Mastered & Retry All Mistakes
+     *  - 4-Tab Master Section with Smart HTML Importer, Category Manager,
+     *    Question Bank, and Google Apps Script Cloud Sync & JSON Backup
      */
 
     const STORAGE_KEYS = {
-      DB: 'pscmaster_db_v2',
-      MISTAKES: 'pscmaster_mistakes_v2',
-      HISTORY: 'pscmaster_history_v2',
-      THEME: 'pscmaster_theme_v2',
-      CLOUD_URL: 'pscmaster_cloud_url_v2'
+      DB: 'knowledgehub_db_v3',
+      MISTAKES: 'knowledgehub_mistakes_v3',
+      HISTORY: 'knowledgehub_history_v3',
+      PAUSED: 'knowledgehub_paused_v3',
+      THEME: 'knowledgehub_theme_v3',
+      CLOUD_URL: 'knowledgehub_cloud_url_v3'
     };
 
     let CLOUD_API_URL = localStorage.getItem(STORAGE_KEYS.CLOUD_URL) || '';
 
     // ============================================================================
-    // 1. STARTER QUESTION DATABASE (32 KERALA PSC & UPSC QUESTIONS)
+    // 1. PRELOADED STARTER DATABASE (2 CATEGORIES, 24 QUESTIONS)
     // ============================================================================
     function createStarterDB() {
       return {
         settings: {
           masterPin: '1234',
-          appTitle: 'PSC & UPSC Master'
+          appTitle: 'KnowledgeHub'
         },
         categories: [
-          { id: 'psc_ldc', name: 'Kerala PSC (LDC / LGS)', posMark: 1, negMark: 0.33, secPerQ: 45 },
-          { id: 'psc_deg', name: 'Kerala PSC (Degree Level)', posMark: 1, negMark: 0.33, secPerQ: 50 },
-          { id: 'upsc', name: 'UPSC Prelims', posMark: 2, negMark: 0.66, secPerQ: 72 },
-          { id: 'gk_ca', name: 'GK & Current Affairs', posMark: 1, negMark: 0.33, secPerQ: 40 }
+          { id: 'psc', name: 'PSC', icon: '📚', positive: 1, negative: 0.33, timePerQ: 45 },
+          { id: 'current_affairs', name: 'Current Affairs', icon: '🌍', positive: 1, negative: 0.33, timePerQ: 45 }
         ],
         questions: [
-          // --- KERALA PSC (LDC / LGS) ---
+          // --- 14 PSC QUESTIONS ---
           {
-            id: 'q1', categoryId: 'psc_ldc', topic: 'Kerala Renaissance',
-            text: 'Who founded the Sadhu Jana Paripalana Sangham (SJPS) in 1907?',
-            options: ['Sree Narayana Guru', 'Ayyankali', 'Chattampi Swamikal', 'Vagbhatananda'],
+            id: 'psc_1', categoryId: 'psc', topic: 'Kerala Renaissance',
+            text: 'Who founded the Sadhu Jana Paripalana Sangham (SJPS) in 1907 at Venganoor?',
+            options: ['Sree Narayana Guru', 'Mahatma Ayyankali', 'Chattampi Swamikal', 'Vagbhatananda'],
             correctIndex: 1,
-            explanation: 'Mahatma Ayyankali founded the Sadhu Jana Paripalana Sangham (SJPS) in 1907 at Venganoor to fight for the educational and social rights of oppressed communities.'
+            explanation: 'Mahatma Ayyankali founded the Sadhu Jana Paripalana Sangham (SJPS) in 1907 to champion education and civil rights for oppressed communities in Travancore.'
           },
           {
-            id: 'q2', categoryId: 'psc_ldc', topic: 'Kerala Renaissance',
-            text: 'The famous "Aruvippuram Prathishta" was performed by Sree Narayana Guru in which year?',
+            id: 'psc_2', categoryId: 'psc', topic: 'Kerala Renaissance',
+            text: 'In which year did Sree Narayana Guru perform the historic Aruvippuram Prathishta?',
             options: ['1884', '1888', '1891', '1903'],
             correctIndex: 1,
-            explanation: 'Sree Narayana Guru consecrated a Shiva idol at Aruvippuram on Shivaratri in 1888, challenging caste monopolies over temple worship.'
+            explanation: 'Sree Narayana Guru consecrated a Shiva idol at Aruvippuram on Shivaratri in 1888, marking a turning point in the Kerala Renaissance.'
           },
           {
-            id: 'q3', categoryId: 'psc_ldc', topic: 'Kerala History',
-            text: 'Which Travancore ruler issued the Temple Entry Proclamation on November 12, 1936?',
-            options: ['Marthanda Varma', 'Swathi Thirunal', 'Sree Chithira Thirunal Balarama Varma', 'Ayilyam Thirunal'],
+            id: 'psc_3', categoryId: 'psc', topic: 'Kerala Renaissance',
+            text: 'Who led the Savarna Jatha from Vaikom to Thiruvananthapuram during the Vaikom Satyagraha (1924)?',
+            options: ['T.K. Madhavan', 'K. Kelappan', 'Mannathu Padmanabhan', 'A.K. Gopalan'],
             correctIndex: 2,
-            explanation: 'Sree Chithira Thirunal Balarama Varma issued the historic Temple Entry Proclamation on 12 November 1936, abolishing the ban on lower-caste Hindus entering temples.'
+            explanation: 'Mannathu Padmanabhan led the Savarna Jatha in November 1924 to submit a memorandum supporting temple-road entry rights.'
           },
           {
-            id: 'q4', categoryId: 'psc_ldc', topic: 'Kerala Geography',
+            id: 'psc_4', categoryId: 'psc', topic: 'Kerala Renaissance',
+            text: 'Which Maharaja of Travancore issued the Temple Entry Proclamation on November 12, 1936?',
+            options: ['Marthanda Varma', 'Swathi Thirunal', 'Sree Chithira Thirunal Balarama Varma', 'Sree Moolam Thirunal'],
+            correctIndex: 2,
+            explanation: 'Sree Chithira Thirunal Balarama Varma issued the Temple Entry Proclamation on 12 November 1936, opening state temples to all Hindus.'
+          },
+          {
+            id: 'psc_5', categoryId: 'psc', topic: 'Kerala Geography',
             text: 'Which is the longest river in Kerala?',
             options: ['Bharathappuzha', 'Periyar', 'Pamba', 'Chaliyar'],
             correctIndex: 1,
-            explanation: 'Periyar is the longest river in Kerala with a length of 244 km, followed by Bharathappuzha (209 km) and Pamba (176 km).'
+            explanation: 'Periyar is the longest river in Kerala (244 km), followed by Bharathappuzha (209 km) and Pamba (176 km).'
           },
           {
-            id: 'q5', categoryId: 'psc_ldc', topic: 'Kerala Geography',
-            text: 'Silent Valley National Park is located in which district of Kerala?',
-            options: ['Idukki', 'Wayanad', 'Palakkad', 'Pathanamthitta'],
-            correctIndex: 2,
-            explanation: 'Silent Valley National Park lies in the Nilgiri Hills of Palakkad district and is famous for the endangered Lion-tailed Macaque.'
-          },
-          {
-            id: 'q6', categoryId: 'psc_ldc', topic: 'Indian Constitution',
-            text: 'Which Article of the Indian Constitution abolishes Untouchability?',
-            options: ['Article 14', 'Article 15', 'Article 17', 'Article 19'],
-            correctIndex: 2,
-            explanation: 'Article 17 under Fundamental Rights (Right to Equality) abolishes "Untouchability" and forbids its practice in any form.'
-          },
-          {
-            id: 'q7', categoryId: 'psc_ldc', topic: 'General Science',
-            text: 'Which vitamin is essential for blood clotting in the human body?',
-            options: ['Vitamin A', 'Vitamin C', 'Vitamin D', 'Vitamin K'],
-            correctIndex: 3,
-            explanation: 'Vitamin K (Phylloquinone) is required for the synthesis of prothrombin and other clotting factors in the liver.'
-          },
-          {
-            id: 'q8', categoryId: 'psc_ldc', topic: 'General Science',
-            text: 'What is the SI unit of electrical resistance?',
-            options: ['Volt', 'Ampere', 'Ohm ($\\Omega$)', 'Watt'],
-            correctIndex: 2,
-            explanation: 'Electrical resistance is measured in Ohms ($\\Omega$), defined as $1\\,\\Omega = 1\\,\\text{V}/\\text{A}$.'
-          },
-          {
-            id: 'q9', categoryId: 'psc_ldc', topic: 'Maths & Mental Ability',
-            text: 'If a train $150\\,\\text{m}$ long crosses a pole in $10\\,\\text{seconds}$, what is its speed in $\\text{km/h}$?',
-            options: ['$45\\,\\text{km/h}$', '$54\\,\\text{km/h}$', '$60\\,\\text{km/h}$', '$72\\,\\text{km/h}$'],
-            correctIndex: 1,
-            explanation: 'Speed $= \\frac{150}{10} = 15\\,\\text{m/s}$. Converting to km/h: $15 \\times \\frac{18}{5} = 54\\,\\text{km/h}$.'
-          },
-          {
-            id: 'q10', categoryId: 'psc_ldc', topic: 'Maths & Mental Ability',
-            text: 'Find the simple interest on ₹$5000$ at $8\\%$ per annum for $3$ years.',
-            options: ['₹$1000$', '₹$1200$', '₹$1500$', '₹$800$'],
-            correctIndex: 1,
-            explanation: '$\\text{SI} = \\frac{P \\times R \\times T}{100} = \\frac{5000 \\times 8 \\times 3}{100} = ₹1200$.'
-          },
-          {
-            id: 'q11', categoryId: 'psc_ldc', topic: 'English & Malayalam',
-            text: 'Choose the correct passive voice of: "She writes a letter."',
-            options: ['A letter was written by her.', 'A letter is written by her.', 'A letter is being written by her.', 'A letter has been written by her.'],
-            correctIndex: 1,
-            explanation: 'Simple Present Tense active ("writes") converts to "is/am/are + past participle" ("is written").'
-          },
-          {
-            id: 'q12', categoryId: 'psc_ldc', topic: 'Kerala History',
-            text: 'The Battle of Colachel (1741) was fought between Travancore and which European power?',
-            options: ['Portuguese', 'Dutch', 'British', 'French'],
-            correctIndex: 1,
-            explanation: 'Marthanda Varma defeated the Dutch East India Company at the Battle of Colachel in 1741, capturing Admiral De Lannoy.'
-          },
-
-          // --- KERALA PSC (DEGREE LEVEL) ---
-          {
-            id: 'q13', categoryId: 'psc_deg', topic: 'Kerala Renaissance',
-            text: 'Who was the founder of the "Atmavidya Sangham" in Kerala?',
-            options: ['Vagbhatananda', 'Brahmananda Sivayogi', 'Vaikunda Swamikal', 'Sahodaran Ayyappan'],
-            correctIndex: 0,
-            explanation: 'Vagbhatananda founded Atmavidya Sangham in 1917 to promote rationalism, monotheism, and social reform in Malabar.'
-          },
-          {
-            id: 'q14', categoryId: 'psc_deg', topic: 'Indian Constitution',
-            text: 'Which Constitutional Amendment lowered the voting age in India from 21 to 18 years?',
-            options: ['42nd Amendment', '44th Amendment', '61st Amendment', '73rd Amendment'],
-            correctIndex: 2,
-            explanation: 'The 61st Constitutional Amendment Act of 1988 amended Article 326 to lower the voting age from 21 to 18.'
-          },
-          {
-            id: 'q15', categoryId: 'psc_deg', topic: 'Indian Constitution',
-            text: 'The concept of Directive Principles of State Policy (DPSP) in the Indian Constitution was borrowed from:',
-            options: ['USA', 'Ireland', 'Canada', 'UK'],
-            correctIndex: 1,
-            explanation: 'Part IV (Articles 36–51) Directive Principles of State Policy were inspired by the Irish Constitution of 1937.'
-          },
-          {
-            id: 'q16', categoryId: 'psc_deg', topic: 'Kerala History',
-            text: 'The "Malayali Memorial" (1891) was submitted to which Maharaja of Travancore?',
-            options: ['Sree Moolam Thirunal', 'Ayilyam Thirunal', 'Visakham Thirunal', 'Uthram Thirunal'],
-            correctIndex: 0,
-            explanation: 'Drafted by G.P. Pillai and signed by over 10,000 people, the Malayali Memorial was submitted to Sree Moolam Thirunal in 1891 demanding fair representation in government jobs.'
-          },
-          {
-            id: 'q17', categoryId: 'psc_deg', topic: 'Kerala Geography',
+            id: 'psc_6', categoryId: 'psc', topic: 'Kerala Geography',
             text: 'Which is the largest freshwater lake in Kerala?',
             options: ['Vembanad Lake', 'Ashtamudi Lake', 'Sasthamkotta Lake', 'Pookode Lake'],
             correctIndex: 2,
-            explanation: 'Sasthamkotta Lake in Kollam district is the largest freshwater lake in Kerala (Vembanad is the largest brackish/backwater lake).'
+            explanation: 'Sasthamkotta Lake in Kollam district is the largest freshwater lake in Kerala, while Vembanad is the largest brackish backwater lake.'
           },
           {
-            id: 'q18', categoryId: 'psc_deg', topic: 'General Science',
+            id: 'psc_7', categoryId: 'psc', topic: 'Kerala Geography',
+            text: 'Silent Valley National Park, home to the Lion-tailed Macaque, is located in which district?',
+            options: ['Idukki', 'Wayanad', 'Palakkad', 'Pathanamthitta'],
+            correctIndex: 2,
+            explanation: 'Silent Valley National Park is situated in the Nilgiri Hills of Palakkad district.'
+          },
+          {
+            id: 'psc_8', categoryId: 'psc', topic: 'Indian Polity',
+            text: 'Which Article of the Indian Constitution abolishes Untouchability?',
+            options: ['Article 14', 'Article 15', 'Article 17', 'Article 21'],
+            correctIndex: 2,
+            explanation: 'Article 17 under Fundamental Rights abolishes untouchability and forbids its practice in any form.'
+          },
+          {
+            id: 'psc_9', categoryId: 'psc', topic: 'Indian Polity',
+            text: 'Which Constitutional Amendment lowered the voting age in India from 21 to 18 years?',
+            options: ['42nd Amendment', '44th Amendment', '61st Amendment', '73rd Amendment'],
+            correctIndex: 2,
+            explanation: 'The 61st Constitutional Amendment Act (1988) amended Article 326 to lower the voting age to 18.'
+          },
+          {
+            id: 'psc_10', categoryId: 'psc', topic: 'Indian Polity',
+            text: 'The Directive Principles of State Policy (Part IV) in the Indian Constitution were borrowed from:',
+            options: ['USA', 'Ireland', 'Canada', 'United Kingdom'],
+            correctIndex: 1,
+            explanation: 'India borrowed the Directive Principles of State Policy (Articles 36–51) from the Irish Constitution.'
+          },
+          {
+            id: 'psc_11', categoryId: 'psc', topic: 'General Science',
+            text: 'Which vitamin is essential for normal blood clotting in the human body?',
+            options: ['Vitamin A', 'Vitamin C', 'Vitamin D', 'Vitamin K'],
+            correctIndex: 3,
+            explanation: 'Vitamin K (Phylloquinone) is required for synthesizing prothrombin and clotting factors in the liver.'
+          },
+          {
+            id: 'psc_12', categoryId: 'psc', topic: 'General Science',
             text: 'What is the chemical formula of Baking Soda?',
             options: ['$\\text{Na}_2\\text{CO}_3$', '$\\text{NaHCO}_3$', '$\\text{CaOCl}_2$', '$\\text{NaOH}$'],
             correctIndex: 1,
             explanation: 'Baking soda is Sodium Bicarbonate ($\\text{NaHCO}_3$), whereas Washing Soda is Sodium Carbonate ($\\text{Na}_2\\text{CO}_3$).'
           },
           {
-            id: 'q19', categoryId: 'psc_deg', topic: 'Maths & Mental Ability',
+            id: 'psc_13', categoryId: 'psc', topic: 'Maths & Mental Ability',
+            text: 'A train $150\\,\\text{m}$ long crosses a telegraph pole in $10\\,\\text{seconds}$. What is its speed in $\\text{km/h}$?',
+            options: ['$45\\,\\text{km/h}$', '$54\\,\\text{km/h}$', '$60\\,\\text{km/h}$', '$72\\,\\text{km/h}$'],
+            correctIndex: 1,
+            explanation: 'Speed $= \\frac{150}{10} = 15\\,\\text{m/s}$. Converting to km/h: $15 \\times \\frac{18}{5} = 54\\,\\text{km/h}$.'
+          },
+          {
+            id: 'psc_14', categoryId: 'psc', topic: 'Maths & Mental Ability',
             text: 'If $x + \\frac{1}{x} = 5$, what is the value of $x^2 + \\frac{1}{x^2}$?',
-            options: ['$25$', '$23$', '$27$', '$20$'],
+            options: ['$25$', '$23$', '$27$', '$21$'],
             correctIndex: 1,
-            explanation: 'Squaring both sides: $(x + \\frac{1}{x})^2 = x^2 + \\frac{1}{x^2} + 2 = 25 \\Rightarrow x^2 + \\frac{1}{x^2} = 23$.'
-          },
-          {
-            id: 'q20', categoryId: 'psc_deg', topic: 'Kerala History',
-            text: 'Who led the "Savarna Jatha" during the Vaikom Satyagraha of 1924?',
-            options: ['T.K. Madhavan', 'K. Kelappan', 'Mannathu Padmanabhan', 'A.K. Gopalan'],
-            correctIndex: 2,
-            explanation: 'Mannathu Padmanabhan led the historic Savarna Jatha from Vaikom to Thiruvananthapuram in November 1924 in support of the Vaikom Satyagraha.'
+            explanation: 'Squaring both sides gives $\\left(x + \\frac{1}{x}\\right)^2 = x^2 + \\frac{1}{x^2} + 2 = 25$, so $x^2 + \\frac{1}{x^2} = 23$.'
           },
 
-          // --- UPSC PRELIMS ---
+          // --- 10 CURRENT AFFAIRS (2026) QUESTIONS ---
           {
-            id: 'q21', categoryId: 'upsc', topic: 'Indian Polity',
-            text: 'Under the Indian Constitution, who has the final authority to decide whether a Bill is a Money Bill or not?',
-            options: ['President of India', 'Prime Minister', 'Speaker of the Lok Sabha', 'Finance Minister'],
-            correctIndex: 2,
-            explanation: 'Under Article 110(3), if any question arises whether a Bill is a Money Bill or not, the decision of the Speaker of the House of the People (Lok Sabha) shall be final.'
-          },
-          {
-            id: 'q22', categoryId: 'upsc', topic: 'Indian Polity',
-            text: 'Which Schedule of the Indian Constitution deals with Anti-Defection Law?',
-            options: ['Eighth Schedule', 'Ninth Schedule', 'Tenth Schedule', 'Eleventh Schedule'],
-            correctIndex: 2,
-            explanation: 'The Tenth Schedule was added by the 52nd Constitutional Amendment Act, 1985, laying down provisions for disqualification on grounds of defection.'
-          },
-          {
-            id: 'q23', categoryId: 'upsc', topic: 'Modern History',
-            text: 'The "Ilbert Bill Controversy" (1883) occurred during the tenure of which Viceroy of India?',
-            options: ['Lord Lytton', 'Lord Ripon', 'Lord Curzon', 'Lord Dufferin'],
+            id: 'ca_1', categoryId: 'current_affairs', topic: 'Awards 2026',
+            text: 'Who won the prestigious 50th Vayalar Award in 2026?',
+            options: ['K.R. Meera', 'R. Rajasree', 'Benyamin', 'Subhash Chandran'],
             correctIndex: 1,
-            explanation: 'Lord Ripon introduced the Ilbert Bill in 1883 to allow senior Indian magistrates to preside over cases involving British European subjects.'
+            explanation: 'Noted Malayalam writer R. Rajasree was awarded the 50th Vayalar Award in 2026.'
           },
           {
-            id: 'q24', categoryId: 'upsc', topic: 'Indian Economy',
-            text: 'Which of the following is a quantitative tool used by the Reserve Bank of India (RBI) to control inflation?',
-            options: ['Repo Rate', 'Moral Suasion', 'Margin Requirements', 'Credit Rationing'],
+            id: 'ca_2', categoryId: 'current_affairs', topic: 'Kerala Polity 2026',
+            text: 'Who took charge as the 29th Governor of Kerala in October 2026?',
+            options: ['Arif Mohammad Khan', 'Rajendra Vishwanath Arlekar', 'Om Prakash Mathur', 'P.S. Sreedharan Pillai'],
+            correctIndex: 2,
+            explanation: 'Om Prakash Mathur was appointed as the 29th Governor of Kerala in October 2026.'
+          },
+          {
+            id: 'ca_3', categoryId: 'current_affairs', topic: 'National Schemes 2026',
+            text: 'Which Union Territory was declared 100% literate under the ULLAS scheme in October 2026?',
+            options: ['Puducherry', 'Chandigarh', 'Lakshadweep', 'Ladakh'],
+            correctIndex: 2,
+            explanation: 'Lakshadweep was officially declared 100% literate under the ULLAS (Understanding Lifelong Learning for All in Society) scheme in October 2026.'
+          },
+          {
+            id: 'ca_4', categoryId: 'current_affairs', topic: 'Sports 2026',
+            text: 'Where did India finish in the medal tally at the 2026 Asian Games held in Aichi-Nagoya, Japan?',
+            options: ['3rd place with 92 medals', '4th place with 85 medals', '5th place with 78 medals', '4th place with 107 medals'],
+            correctIndex: 1,
+            explanation: 'India finished in 4th place overall at the 2026 Aichi-Nagoya Asian Games with a total of 85 medals.'
+          },
+          {
+            id: 'ca_5', categoryId: 'current_affairs', topic: 'Defence 2026',
+            text: 'Who assumed charge as the 29th Chief of the Air Staff (CAS) of the Indian Air Force in 2026?',
+            options: ['Air Chief Marshal A.P. Singh', 'Air Chief Marshal V.R. Chaudhari', 'Air Chief Marshal Ashutosh Dixit', 'Air Chief Marshal R.K.S. Bhadauria'],
+            correctIndex: 2,
+            explanation: 'Air Chief Marshal Ashutosh Dixit became the 29th Chief of the Air Staff in 2026.'
+          },
+          {
+            id: 'ca_6', categoryId: 'current_affairs', topic: 'Appointments 2026',
+            text: 'Who became the first female military officer appointed as Aide-de-Camp (ADC) to President Droupadi Murmu in September 2026?',
+            options: ['Major Navya Shekhawat', 'Squadron Leader Manisha Padhi', 'Captain Shiva Chouhan', 'Lieutenant Bhavana Kasturi'],
             correctIndex: 0,
-            explanation: 'Repo Rate, Reverse Repo Rate, CRR, and SLR are quantitative (general) monetary policy tools; Moral Suasion and Margin Requirements are qualitative (selective) tools.'
+            explanation: 'Major Navya Shekhawat made history in September 2026 as the first female military officer appointed ADC to President Droupadi Murmu.'
           },
           {
-            id: 'q25', categoryId: 'upsc', topic: 'Environment',
-            text: 'The "Ramsar Convention" is an international treaty for the conservation and sustainable use of:',
-            options: ['Coral Reefs', 'Wetlands', 'Tropical Rainforests', 'Migratory Birds'],
+            id: 'ca_7', categoryId: 'current_affairs', topic: 'Science & Tech 2026',
+            text: 'Which major semiconductor industry event was inaugurated in New Delhi in September 2026?',
+            options: ['India Chip Summit 2026', 'SEMICON India 2026', 'Global Silicon Expo 2026', 'Digital India FabCon 2026'],
             correctIndex: 1,
-            explanation: 'Signed in Ramsar, Iran in 1971, the Ramsar Convention provides the framework for the conservation and wise use of wetlands and their resources.'
+            explanation: 'SEMICON India 2026 was inaugurated in New Delhi in September 2026 to boost India’s semiconductor ecosystem.'
           },
           {
-            id: 'q26', categoryId: 'upsc', topic: 'Modern History',
-            text: 'In which session of the Indian National Congress was the resolution for "Purna Swaraj" (Complete Independence) passed?',
-            options: ['Calcutta Session (1928)', 'Lahore Session (1929)', 'Karachi Session (1931)', 'Lucknow Session (1916)'],
-            correctIndex: 1,
-            explanation: 'Presided over by Jawaharlal Nehru, the Lahore Session of December 1929 passed the Purna Swaraj resolution and declared 26 January 1930 as Independence Day.'
-          },
-          {
-            id: 'q27', categoryId: 'upsc', topic: 'Geography',
-            text: 'Which Indian river is known as "Dakshin Ganga" (Ganga of the South)?',
-            options: ['Krishna', 'Kaveri', 'Godavari', 'Mahanadi'],
+            id: 'ca_8', categoryId: 'current_affairs', topic: 'Defence Exercises 2026',
+            text: 'Which joint military exercise between India and Mongolia was conducted in Uttarakhand in September 2026?',
+            options: ['Exercise Yudh Abhyas 2026', 'Exercise Surya Kiran 2026', 'Exercise Nomadic Elephant 2026', 'Exercise Khanjar 2026'],
             correctIndex: 2,
-            explanation: 'Godavari is the largest peninsular river in India (1,465 km) and is called Dakshin Ganga due to its vast basin and cultural significance.'
-          },
-
-          // --- GK & CURRENT AFFAIRS ---
-          {
-            id: 'q28', categoryId: 'gk_ca', topic: 'Current Affairs',
-            text: 'Which Indian space mission successfully soft-landed near the lunar south pole in August 2023?',
-            options: ['Chandrayaan-2', 'Chandrayaan-3', 'Aditya-L1', 'Gaganyaan-1'],
-            correctIndex: 1,
-            explanation: 'ISRO’s Chandrayaan-3 Vikram lander touched down at Shiv Shakti Point near the lunar south pole on 23 August 2023, celebrated as National Space Day.'
+            explanation: 'Exercise Nomadic Elephant 2026 is the joint military exercise between the Indian Army and the Mongolian Armed Forces held in Uttarakhand in September 2026.'
           },
           {
-            id: 'q29', categoryId: 'gk_ca', topic: 'Current Affairs',
-            text: 'Who is the ex-officio Chairperson of NITI Aayog?',
-            options: ['President of India', 'Prime Minister of India', 'Finance Minister', 'RBI Governor'],
-            correctIndex: 1,
-            explanation: 'The Prime Minister of India serves as the ex-officio Chairperson of NITI Aayog, which replaced the Planning Commission in 2015.'
-          },
-          {
-            id: 'q30', categoryId: 'gk_ca', topic: 'General Knowledge',
-            text: 'Which city in Kerala is known as the "Cashew Capital of the World"?',
-            options: ['Kochi', 'Kozhikode', 'Kollam', 'Alappuzha'],
+            id: 'ca_9', categoryId: 'current_affairs', topic: 'Kerala Events 2026',
+            text: 'On which date did Kerala celebrate its 70th state formation anniversary (Kerala Piravi)?',
+            options: ['August 15, 2026', 'October 2, 2026', 'November 1, 2026', 'December 1, 2026'],
             correctIndex: 2,
-            explanation: 'Kollam (Quilon) is historically and commercially renowned as the Cashew Capital of the World due to its extensive cashew processing and export industry.'
+            explanation: 'Formed on November 1, 1956, Kerala celebrated its 70th Kerala Piravi on November 1, 2026.'
           },
           {
-            id: 'q31', categoryId: 'gk_ca', topic: 'General Knowledge',
-            text: 'Who was the first Chief Minister of Kerala?',
-            options: ['Pattom A. Thanu Pillai', 'E.M.S. Namboodiripad', 'R. Sankar', 'C. Achutha Menon'],
-            correctIndex: 1,
-            explanation: 'E.M.S. Namboodiripad became the first Chief Minister of Kerala on 5 April 1957 after the first Kerala Legislative Assembly election.'
-          },
-          {
-            id: 'q32', categoryId: 'gk_ca', topic: 'General Science',
-            text: 'Which gas is primarily responsible for the Greenhouse Effect on Earth?',
-            options: ['Nitrogen', 'Oxygen', 'Carbon Dioxide ($\\text{CO}_2$)', 'Argon'],
+            id: 'ca_10', categoryId: 'current_affairs', topic: 'Kerala Legislation 2026',
+            text: 'Under the Keralam Senior Citizens (Care and Protection of Rights) Bill, 2026 (Vayojana Bill) passed unanimously in October 2026, senior citizens are defined as individuals aged:',
+            options: ['55 and above', '58 and above', '60 and above', '65 and above'],
             correctIndex: 2,
-            explanation: 'Carbon Dioxide ($\\text{CO}_2$), along with Methane ($\\text{CH}_4$) and water vapor, traps outgoing infrared radiation, driving the greenhouse effect.'
+            explanation: 'The Keralam Senior Citizens (Care and Protection of Rights) Bill, 2026 (Vayojana Bill) defines senior citizens as persons aged 60 years and above.'
           }
         ]
       };
@@ -348,30 +291,42 @@
     // ============================================================================
     const state = {
       db: null,
-      mistakes: [],   // [{ questionId, selectedIndex, wrongAt }]
-      history: [],    // [{ id, title, categoryId, mode, score, maxScore, percentage, accuracy, correct, wrong, skipped, timeTakenSec, submittedAt, answers }]
+      mistakes: [],       // [{ questionId, selectedText, wrongAt }]
+      history: [],        // [{ id, title, categoryId, mode, score, maxScore, percentage, accuracy, correct, wrong, skipped, timeTakenSec, submittedAt, answers }]
+      pausedExam: null,
       route: '#home',
-      homeTab: 'exams', // 'exams' | 'mistakes'
+      homeTab: 'exams',   // 'exams' | 'mistakes'
       selectedCategory: 'ALL',
       launcherTopic: 'ALL',
       launcherCount: '10',
       launcherMode: 'practice', // 'practice' | 'exam'
       launcherShuffleOpts: true,
-      masterTab: 'questions', // 'questions' | 'categories' | 'sync'
-      masterUnlocked: false,
-      masterQFilterCat: 'ALL',
-      masterQSearch: '',
+
+      // Active exam state
       activeTest: null,
       testTimerInterval: null,
       reviewResultId: null,
-      modalOpen: false,
       paletteOpen: false,
+
+      // Master section state
+      masterUnlocked: false,
+      masterTab: 'import', // 'import' | 'categories' | 'bank' | 'cloud'
+      importSubTab: 'html', // 'html' | 'text' | 'json'
+      importTargetCat: 'psc',
+      importDefaultTopic: '',
+      importRawHtml: '',
+      importPreviewList: [],
+      bankFilterCat: 'ALL',
+      bankSearch: '',
+
+      // UI / Sync state
+      modalOpen: false,
       isSyncing: false,
       syncStatus: CLOUD_API_URL ? 'Cloud Ready' : 'Local DB'
     };
 
     // ============================================================================
-    // 3. UTILITIES (ID, ESCAPE, SHUFFLE, TOAST, KATEX, MODALS)
+    // 3. UTILITIES
     // ============================================================================
     const uid = (p = 'id') => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
@@ -391,7 +346,6 @@
       return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     }
 
-    // Fisher-Yates unbiased shuffle
     function fisherYatesShuffle(arr) {
       const a = [...arr];
       for (let i = a.length - 1; i > 0; i--) {
@@ -402,7 +356,7 @@
     }
 
     function getCategory(catId) {
-      return state.db.categories.find(c => c.id === catId) || { id: 'ALL', name: 'All Exams', posMark: 1, negMark: 0.33, secPerQ: 45 };
+      return state.db.categories.find(c => c.id === catId) || { id: 'ALL', name: 'All Exams', icon: '🎯', positive: 1, negative: 0.33, timePerQ: 45 };
     }
 
     function showToast(msg, type = 'info') {
@@ -422,6 +376,22 @@
         el.style.transform = 'translateY(8px)';
         setTimeout(() => el.remove(), 220);
       }, 2800);
+    }
+
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Copied to clipboard!', 'success');
+      } catch {
+        showToast('Copy failed.', 'error');
+      }
+      ta.remove();
     }
 
     function renderMath(container = document.getElementById('app')) {
@@ -493,20 +463,30 @@
         const raw = localStorage.getItem(STORAGE_KEYS.DB);
         state.db = raw ? JSON.parse(raw) : createStarterDB();
       } catch { state.db = createStarterDB(); }
-      if (!Array.isArray(state.db.questions)) state.db = createStarterDB();
+      if (!state.db || !Array.isArray(state.db.questions) || !Array.isArray(state.db.categories)) {
+        state.db = createStarterDB();
+      }
       saveDB();
 
       try { state.mistakes = JSON.parse(localStorage.getItem(STORAGE_KEYS.MISTAKES) || '[]'); } catch { state.mistakes = []; }
       try { state.history = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]'); } catch { state.history = []; }
+      try { state.pausedExam = JSON.parse(localStorage.getItem(STORAGE_KEYS.PAUSED) || 'null'); } catch { state.pausedExam = null; }
+      if (state.db.categories.length && !state.db.categories.some(c => c.id === state.importTargetCat)) {
+        state.importTargetCat = state.db.categories[0].id;
+      }
     }
 
     function saveDB() { localStorage.setItem(STORAGE_KEYS.DB, JSON.stringify(state.db)); }
     function saveMistakes() { localStorage.setItem(STORAGE_KEYS.MISTAKES, JSON.stringify(state.mistakes)); }
     function saveHistory() { localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history)); }
+    function savePaused() {
+      if (state.pausedExam) localStorage.setItem(STORAGE_KEYS.PAUSED, JSON.stringify(state.pausedExam));
+      else localStorage.removeItem(STORAGE_KEYS.PAUSED);
+    }
 
-    async function syncCloud(silent = false) {
+    async function pullFromCloud(silent = false) {
       if (!CLOUD_API_URL) {
-        if (!silent) showToast('No Cloud URL set. Running in Local DB mode.', 'info');
+        if (!silent) showToast('Enter a Google Apps Script URL first.', 'warning');
         return;
       }
       if (!navigator.onLine) {
@@ -521,44 +501,51 @@
       try {
         const res = await fetch(`${CLOUD_API_URL}?t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
-        if (data && Array.isArray(data.questions)) {
+        if (data && Array.isArray(data.questions) && Array.isArray(data.categories)) {
           state.db = data;
           saveDB();
           state.syncStatus = 'Synced';
-          if (!silent) showToast('Question Bank synced from cloud!', 'success');
+          if (!silent) showToast(`Pulled ${data.questions.length} questions from Cloud!`, 'success');
+        } else if (!silent) {
+          showToast('Cloud DB is empty or invalid.', 'warning');
         }
       } catch {
         state.syncStatus = 'Sync Error';
-        if (!silent) showToast('Cloud sync failed.', 'error');
+        if (!silent) showToast('Failed to pull from cloud.', 'error');
       } finally {
         state.isSyncing = false;
         render();
       }
     }
 
-    async function pushCloudDB(toastMsg = 'Saved!') {
+    async function pushToCloud(toastMsg = 'Saved locally!') {
       saveDB();
       if (!CLOUD_API_URL) {
         showToast(toastMsg, 'success');
         render();
         return;
       }
+      state.isSyncing = true;
+      render();
       try {
         await fetch(CLOUD_API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'saveAll', payload: state.db })
+          body: JSON.stringify({ action: 'saveAll', data: state.db, payload: state.db })
         });
         state.syncStatus = 'Synced';
         showToast(toastMsg + ' (Cloud Synced)', 'success');
       } catch {
-        showToast(toastMsg + ' (Saved locally)', 'warning');
+        state.syncStatus = 'Local Only';
+        showToast(toastMsg + ' (Cloud unreachable)', 'warning');
+      } finally {
+        state.isSyncing = false;
+        render();
       }
-      render();
     }
 
     // ============================================================================
-    // 5. ROUTING & ANDROID HARDWARE BACK BUTTON
+    // 5. HASH ROUTING & ANDROID BACK BUTTON
     // ============================================================================
     function navigate(hash) {
       if (window.location.hash !== hash) window.location.hash = hash;
@@ -568,6 +555,11 @@
     function handleRouteChange() {
       const hash = window.location.hash || '#home';
       state.route = hash;
+      if (hash === '#mistakes') {
+        state.homeTab = 'mistakes';
+      } else if (hash === '#home') {
+        if (state.homeTab !== 'mistakes') state.homeTab = 'exams';
+      }
       if (hash !== '#exam') stopTimer();
       render();
     }
@@ -576,14 +568,11 @@
       if (state.modalOpen) { closeModal(); return true; }
       if (state.paletteOpen) { state.paletteOpen = false; render(); return true; }
       if (state.route === '#exam' && state.activeTest) {
-        confirmDialog('Exit Test?', 'Your current test progress will be discarded.', () => {
-          stopTimer();
-          state.activeTest = null;
-          navigate('#home');
-        }, 'Exit', true);
+        pauseActiveExam();
         return true;
       }
-      if (state.route === '#results' || state.route === '#master') {
+      if (state.route === '#results' || state.route === '#master' || state.route === '#mistakes') {
+        state.homeTab = 'exams';
         navigate('#home');
         return true;
       }
@@ -591,7 +580,7 @@
     };
 
     // ============================================================================
-    // 6. RANDOM SELECTION ENGINE & TEST RUNNER
+    // 6. RANDOM QUIZ ENGINE, PAUSE/RESUME & MISTAKES
     // ============================================================================
     function getFilteredPool(catId, topic) {
       return state.db.questions.filter(q => {
@@ -613,9 +602,9 @@
         title: `${cat.name}${state.launcherTopic !== 'ALL' ? ' • ' + state.launcherTopic : ''}`,
         categoryId: state.selectedCategory,
         mode: state.launcherMode,
-        posMark: cat.posMark,
-        negMark: cat.negMark,
-        secPerQ: cat.secPerQ,
+        positive: cat.positive ?? 1,
+        negative: cat.negative ?? 0.33,
+        timePerQ: cat.timePerQ ?? 45,
         questions: picked,
         shuffleOptions: state.launcherShuffleOpts
       });
@@ -631,22 +620,22 @@
         title: 'Mistake Revision Quiz',
         categoryId: 'MISTAKES',
         mode: 'practice',
-        posMark: 1,
-        negMark: 0,
-        secPerQ: 60,
+        positive: 1,
+        negative: 0,
+        timePerQ: 60,
         questions: fisherYatesShuffle(mistakeQs),
         shuffleOptions: true
       });
     }
 
-    function launchQuizSession({ title, categoryId, mode, posMark, negMark, secPerQ, questions, shuffleOptions }) {
+    function launchQuizSession({ title, categoryId, mode, positive, negative, timePerQ, questions, shuffleOptions }) {
       const prepared = questions.map(q => {
         const indexed = q.options.map((text, idx) => ({ text, origIdx: idx }));
         const finalOpts = shuffleOptions ? fisherYatesShuffle(indexed) : indexed;
         return {
           id: q.id,
           categoryId: q.categoryId,
-          topic: q.topic,
+          topic: q.topic || 'General',
           text: q.text,
           options: finalOpts.map(o => o.text),
           correctIndex: finalOpts.findIndex(o => o.origIdx === q.correctIndex),
@@ -654,13 +643,13 @@
         };
       });
 
-      const totalSec = Math.max(60, prepared.length * (secPerQ || 45));
+      const totalSec = Math.max(60, prepared.length * (timePerQ || 45));
       state.activeTest = {
         title,
         categoryId,
-        mode, // 'practice' | 'exam'
-        posMark,
-        negMark,
+        mode,
+        positive,
+        negative,
         questions: prepared,
         answers: {},
         flagged: {},
@@ -669,9 +658,37 @@
         totalSec,
         startedAt: Date.now()
       };
+      state.pausedExam = null;
+      savePaused();
 
       if (mode === 'exam') startTimer();
       navigate('#exam');
+    }
+
+    function pauseActiveExam() {
+      if (!state.activeTest) return;
+      stopTimer();
+      state.pausedExam = state.activeTest;
+      savePaused();
+      state.activeTest = null;
+      state.paletteOpen = false;
+      showToast('Exam paused. Resume anytime from Home.', 'info');
+      navigate('#home');
+    }
+
+    function resumePausedExam() {
+      if (!state.pausedExam) return;
+      state.activeTest = state.pausedExam;
+      state.pausedExam = null;
+      savePaused();
+      if (state.activeTest.mode === 'exam') startTimer();
+      navigate('#exam');
+    }
+
+    function discardPausedExam() {
+      state.pausedExam = null;
+      savePaused();
+      render();
     }
 
     function startTimer() {
@@ -687,7 +704,7 @@
           }
         }
         if (state.activeTest.remainingSec <= 0) {
-          finishActiveTest('Time up! Test auto-submitted.');
+          finishActiveTest('Time up! Exam auto-submitted.');
         }
       }, 1000);
     }
@@ -717,7 +734,6 @@
     function selectOption(optIdx) {
       const t = state.activeTest;
       if (!t) return;
-      // In practice mode, lock selection once answered to preserve instant learning feedback
       if (t.mode === 'practice' && t.answers[t.currentIndex] !== undefined) return;
       t.answers[t.currentIndex] = optIdx;
       const q = t.questions[t.currentIndex];
@@ -725,7 +741,6 @@
         if (optIdx !== q.correctIndex) {
           recordMistake(q.id, q.options[optIdx]);
         } else if (t.categoryId === 'MISTAKES') {
-          // Auto-clear from mistakes if answered right during Mistake Revision
           state.mistakes = state.mistakes.filter(m => m.questionId !== q.id);
           saveMistakes();
         }
@@ -761,10 +776,10 @@
       if (!t) return;
       const ans = Object.keys(t.answers).length;
       confirmDialog(
-        'Finish & View Results?',
+        'Submit & View Results?',
         `You answered ${ans} of ${t.questions.length} questions.`,
         () => finishActiveTest(),
-        'Finish'
+        'Submit'
       );
     }
 
@@ -793,8 +808,8 @@
         };
       });
 
-      const score = Number((correct * t.posMark - wrong * t.negMark).toFixed(2));
-      const maxScore = Number((t.questions.length * t.posMark).toFixed(2));
+      const score = Number((correct * t.positive - wrong * t.negative).toFixed(2));
+      const maxScore = Number((t.questions.length * t.positive).toFixed(2));
       const percentage = maxScore > 0 ? Number(((score / maxScore) * 100).toFixed(1)) : 0;
       const attempted = correct + wrong;
       const accuracy = attempted > 0 ? Number(((correct / attempted) * 100).toFixed(1)) : 0;
@@ -811,6 +826,7 @@
         correct,
         wrong,
         skipped,
+        total: t.questions.length,
         timeTakenSec: Math.max(1, Math.floor((Date.now() - t.startedAt) / 1000)),
         submittedAt: Date.now(),
         answers: detailed
@@ -819,6 +835,28 @@
       state.history.unshift(result);
       if (state.history.length > 50) state.history = state.history.slice(0, 50);
       saveHistory();
+
+      // Silently log result to Google Sheet if Cloud URL is configured
+      if (CLOUD_API_URL && navigator.onLine) {
+        fetch(CLOUD_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'addResult',
+            result: {
+              category: t.title,
+              mode: t.mode,
+              score,
+              maxScore,
+              accuracy,
+              correct,
+              wrong,
+              skipped,
+              total: t.questions.length
+            }
+          })
+        }).catch(() => {});
+      }
 
       state.activeTest = null;
       state.paletteOpen = false;
@@ -844,7 +882,208 @@
     }
 
     // ============================================================================
-    // 7. RENDERERS — HOME, MISTAKES, EXAM RUNNER, RESULTS, MASTER
+    // 7. SMART HTML / TEXT / JSON IMPORTER ENGINE
+    // ============================================================================
+    const SAMPLE_HTML_TEMPLATE = `<!-- KnowledgeHub Sample MCQ HTML -->
+<div class="mcq" data-topic="Kerala History" data-answer="B">
+  <div class="q">Who was the first Chief Minister of Kerala?</div>
+  <ul class="opts">
+    <li>Pattom A. Thanu Pillai</li>
+    <li class="correct">E.M.S. Namboodiripad</li>
+    <li>R. Sankar</li>
+    <li>C. Achutha Menon</li>
+  </ul>
+  <div class="exp">E.M.S. Namboodiripad became the first Chief Minister of Kerala on April 5, 1957.</div>
+</div>
+
+<div class="mcq" data-topic="Current Affairs 2026" data-answer="C">
+  <div class="q">Which city in Kerala is popularly known as the Cashew Capital of the World?</div>
+  <ul class="opts">
+    <li>Kochi</li>
+    <li>Kozhikode</li>
+    <li>Kollam</li>
+    <li>Thrissur</li>
+  </ul>
+  <div class="exp">Kollam is renowned globally for its cashew processing and export industry.</div>
+</div>`;
+
+    function parseSmartHtml(htmlString, categoryId, defaultTopic) {
+      const results = [];
+      if (!htmlString || !htmlString.trim()) return results;
+
+      const doc = new DOMParser().parseFromString(htmlString, 'text/html');
+
+      // Strategy A: Structured MCQ blocks (.mcq, .question, article, [data-answer])
+      const structuredNodes = doc.querySelectorAll('.mcq, .question-card, .mcq-item, [data-answer]');
+      if (structuredNodes.length > 0) {
+        structuredNodes.forEach(node => {
+          const qEl = node.querySelector('.q, .question, .question-text, h3, h4, p');
+          const text = qEl ? qEl.innerHTML.trim() : '';
+          const optNodes = Array.from(node.querySelectorAll('.opts li, ul li, ol li, .option'));
+          const options = optNodes.map(li => li.innerHTML.replace(/^[A-Da-d][\.\)]\s*/, '').trim()).filter(Boolean);
+
+          if (!text || options.length < 2) return;
+
+          // Determine correct answer from .correct class or data-answer attribute
+          let correctIndex = optNodes.findIndex(li => li.classList.contains('correct') || li.hasAttribute('data-correct'));
+          if (correctIndex < 0) {
+            const ansAttr = (node.getAttribute('data-answer') || '').trim().toUpperCase();
+            if (/^[A-D]$/.test(ansAttr)) correctIndex = ansAttr.charCodeAt(0) - 65;
+            else if (/^[0-3]$/.test(ansAttr)) correctIndex = Number(ansAttr);
+            else correctIndex = 0;
+          }
+          correctIndex = Math.max(0, Math.min(correctIndex, options.length - 1));
+
+          const expEl = node.querySelector('.exp, .explanation, .answer-note');
+          const explanation = expEl ? expEl.innerHTML.trim() : '';
+          const topic = (node.getAttribute('data-topic') || defaultTopic || 'General').trim();
+
+          results.push({
+            id: uid('q'),
+            categoryId,
+            topic,
+            text,
+            options,
+            correctIndex,
+            explanation
+          });
+        });
+        if (results.length > 0) return results;
+      }
+
+      // Strategy B: Generic HTML (paragraphs, divs, line breaks with numbered questions)
+      const cleanText = doc.body.innerText || doc.body.textContent || '';
+      return parsePlainTextMcqs(cleanText, categoryId, defaultTopic);
+    }
+
+    function parsePlainTextMcqs(rawText, categoryId, defaultTopic) {
+      const results = [];
+      if (!rawText || !rawText.trim()) return results;
+      const blocks = rawText.trim().split(/\n(?=\s*\d+[\.\)]\s)/);
+
+      blocks.forEach(block => {
+        const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+        if (lines.length < 3) return;
+        const text = lines[0].replace(/^\d+[\.\)]\s*/, '').trim();
+        const options = [];
+        let correctIndex = 0;
+        let explanation = '';
+        let topic = defaultTopic || 'General';
+
+        lines.slice(1).forEach(line => {
+          if (/^[A-Da-d][\.\)]\s*/.test(line)) {
+            options.push(line.replace(/^[A-Da-d][\.\)]\s*/, '').trim());
+          } else if (/^(Answer|Ans|Correct)\s*[:\-]/i.test(line)) {
+            const val = line.split(/[:\-]/).slice(1).join(':').trim().toUpperCase();
+            const ch = val.charAt(0);
+            if (ch >= 'A' && ch <= 'D') correctIndex = ch.charCodeAt(0) - 65;
+          } else if (/^(Explanation|Exp|Note)\s*[:\-]/i.test(line)) {
+            explanation = line.split(/[:\-]/).slice(1).join(':').trim();
+          } else if (/^Topic\s*[:\-]/i.test(line)) {
+            topic = line.split(/[:\-]/).slice(1).join(':').trim() || topic;
+          }
+        });
+
+        if (text && options.length >= 2) {
+          results.push({
+            id: uid('q'),
+            categoryId,
+            topic,
+            text,
+            options,
+            correctIndex: Math.min(correctIndex, options.length - 1),
+            explanation
+          });
+        }
+      });
+      return results;
+    }
+
+    function handleHtmlFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.importRawHtml = reader.result || '';
+        previewHtmlImport();
+      };
+      reader.readAsText(file);
+    }
+
+    function previewHtmlImport() {
+      const rawEl = document.getElementById('imp-html-raw');
+      if (rawEl) state.importRawHtml = rawEl.value;
+      const catEl = document.getElementById('imp-cat');
+      const topicEl = document.getElementById('imp-topic');
+      if (catEl) state.importTargetCat = catEl.value;
+      if (topicEl) state.importDefaultTopic = topicEl.value.trim();
+
+      const parsed = parseSmartHtml(state.importRawHtml, state.importTargetCat, state.importDefaultTopic);
+      state.importPreviewList = parsed;
+      if (!parsed.length) showToast('No valid MCQs detected in the HTML.', 'warning');
+      else showToast(`Parsed ${parsed.length} question(s)! Review below.`, 'success');
+      render();
+    }
+
+    function commitParsedImport() {
+      if (!state.importPreviewList.length) return showToast('Nothing to import.', 'warning');
+      const count = state.importPreviewList.length;
+      state.db.questions.unshift(...state.importPreviewList);
+      state.importPreviewList = [];
+      state.importRawHtml = '';
+      pushToCloud(`Imported ${count} question(s) to Database!`);
+    }
+
+    function downloadSampleHtml() {
+      const blob = new Blob([SAMPLE_HTML_TEMPLATE], { type: 'text/html' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'knowledgehub_sample_mcqs.html';
+      a.click();
+    }
+
+    function runPlainTextImport() {
+      const raw = (document.getElementById('imp-text-raw')?.value || '').trim();
+      const cat = document.getElementById('imp-cat')?.value || state.importTargetCat;
+      const topic = (document.getElementById('imp-topic')?.value || '').trim();
+      const parsed = parsePlainTextMcqs(raw, cat, topic);
+      if (!parsed.length) return showToast('No valid numbered MCQs found.', 'error');
+      state.db.questions.unshift(...parsed);
+      pushToCloud(`Imported ${parsed.length} question(s)!`);
+    }
+
+    function runJsonImport() {
+      const raw = (document.getElementById('imp-json-raw')?.value || '').trim();
+      const cat = document.getElementById('imp-cat')?.value || state.importTargetCat;
+      const topic = (document.getElementById('imp-topic')?.value || '').trim() || 'General';
+      try {
+        const arr = JSON.parse(raw);
+        if (!Array.isArray(arr)) throw new Error('Not array');
+        const added = [];
+        arr.forEach(item => {
+          const text = item.text || item.question;
+          if (text && Array.isArray(item.options) && item.options.length >= 2) {
+            added.push({
+              id: uid('q'),
+              categoryId: item.categoryId || cat,
+              topic: item.topic || topic,
+              text,
+              options: item.options,
+              correctIndex: Number(item.correctIndex ?? item.answer ?? 0),
+              explanation: item.explanation || ''
+            });
+          }
+        });
+        if (!added.length) return showToast('No valid questions in JSON.', 'error');
+        state.db.questions.unshift(...added);
+        pushToCloud(`Imported ${added.length} JSON question(s)!`);
+      } catch {
+        showToast('Invalid JSON array format.', 'error');
+      }
+    }
+
+    // ============================================================================
+    // 8. RENDERERS — HOME, MISTAKES, EXAM RUNNER, RESULTS, MASTER
     // ============================================================================
     function render() {
       const app = document.getElementById('app');
@@ -874,28 +1113,41 @@
         <header class="safe-top shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3">
           <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-base shadow-sm shrink-0">P</div>
+              <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-base shadow-sm shrink-0">K</div>
               <div class="min-w-0">
-                <h1 class="font-extrabold text-sm sm:text-base truncate">${esc(state.db.settings.appTitle || 'PSC & UPSC Master')}</h1>
-                <p class="text-[11px] text-slate-500 truncate">Kerala PSC • UPSC • Random MCQ Prep</p>
+                <h1 class="font-extrabold text-sm sm:text-base truncate">${esc(state.db.settings.appTitle || 'KnowledgeHub')}</h1>
+                <p class="text-[11px] text-slate-500 truncate">PSC &amp; Current Affairs Portal</p>
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button onclick="syncCloud(false)" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold" title="Sync Database">${state.isSyncing ? '⏳' : '🔄'}</button>
-              <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs" title="Dark Mode">🌓</button>
-              <button onclick="navigate('#master')" class="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold">⚙️ DB / Admin</button>
+              <button onclick="pullFromCloud(false)" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold" title="Sync Cloud">${state.isSyncing ? '⏳' : '🔄'}</button>
+              <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs" title="Toggle Dark Mode">🌓</button>
+              <button onclick="navigate('#master')" class="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold">⚙️ Master</button>
             </div>
           </div>
         </header>
 
         <main class="scroll-body safe-bottom">
           <div class="max-w-5xl mx-auto p-4 space-y-4">
-            <!-- Primary Navigation Tabs: Exams vs Mistakes -->
+            ${state.pausedExam ? `
+              <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="font-extrabold text-sm text-amber-900 dark:text-amber-200">⏸ Paused Exam: ${esc(state.pausedExam.title)}</div>
+                  <div class="text-xs text-amber-700 dark:text-amber-300">Question ${state.pausedExam.currentIndex + 1} of ${state.pausedExam.questions.length}</div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button onclick="resumePausedExam()" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">Resume →</button>
+                  <button onclick="discardPausedExam()" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300">Discard</button>
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Home Tabs -->
             <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <button onclick="state.homeTab='exams'; render();" class="py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition ${state.homeTab === 'exams' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 dark:text-slate-400'}">
-                📚 Exam Practice
+              <button onclick="state.homeTab='exams'; navigate('#home');" class="py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition ${state.homeTab === 'exams' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 dark:text-slate-400'}">
+                📚 Practice &amp; Exams
               </button>
-              <button onclick="state.homeTab='mistakes'; render();" class="py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 ${state.homeTab === 'mistakes' ? 'bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 shadow-xs' : 'text-slate-600 dark:text-slate-400'}">
+              <button onclick="state.homeTab='mistakes'; navigate('#mistakes');" class="py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 ${state.homeTab === 'mistakes' ? 'bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 shadow-xs' : 'text-slate-600 dark:text-slate-400'}">
                 🧠 Mistakes
                 ${mistakeCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px]">${mistakeCount}</span>` : ''}
               </button>
@@ -918,7 +1170,7 @@
         <!-- Quick Stats -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-            <div class="text-[11px] font-bold text-slate-500 uppercase">Questions DB</div>
+            <div class="text-[11px] font-bold text-slate-500 uppercase">Total Questions</div>
             <div class="text-xl font-extrabold mt-0.5">${totalQs}</div>
           </div>
           <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
@@ -929,44 +1181,44 @@
             <div class="text-[11px] font-bold text-slate-500 uppercase">Avg Accuracy</div>
             <div class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">${avgAcc}%</div>
           </div>
-          <div onclick="state.homeTab='mistakes'; render();" class="cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-rose-400">
+          <div onclick="state.homeTab='mistakes'; navigate('#mistakes');" class="cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-rose-400">
             <div class="text-[11px] font-bold text-slate-500 uppercase">Mistakes</div>
             <div class="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">${mistakeCount}</div>
           </div>
         </div>
 
-        <!-- Exam Category Tabs -->
+        <!-- Category Pills -->
         <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           <button onclick="state.selectedCategory='ALL'; state.launcherTopic='ALL'; render();" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${state.selectedCategory === 'ALL' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}">
-            All Exams (${totalQs})
+            🎯 All Exams (${totalQs})
           </button>
           ${state.db.categories.map(c => {
             const cnt = state.db.questions.filter(q => q.categoryId === c.id).length;
-            return `<button onclick="state.selectedCategory='${esc(c.id)}'; state.launcherTopic='ALL'; render();" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${state.selectedCategory === c.id ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}">${esc(c.name)} (${cnt})</button>`;
+            return `<button onclick="state.selectedCategory='${esc(c.id)}'; state.launcherTopic='ALL'; render();" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${state.selectedCategory === c.id ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}">${esc(c.icon || '📚')} ${esc(c.name)} (${cnt})</button>`;
           }).join('')}
         </div>
 
-        <!-- Quick Random Practice / Mock Test Launcher -->
+        <!-- Random Quiz Launcher -->
         <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="font-extrabold text-base sm:text-lg">🎲 Random Question Generator</h2>
-              <p class="text-xs text-slate-500">Shuffles &amp; picks questions from <strong>${esc(activeCat.name)}</strong> (${availableCount} available)</p>
+              <h2 class="font-extrabold text-base sm:text-lg">🎲 Random Quiz Launcher</h2>
+              <p class="text-xs text-slate-500">Shuffles from <strong>${esc(activeCat.name)}</strong> (${availableCount} questions available)</p>
             </div>
             <span class="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
-              Exam Mark: +${activeCat.posMark} / -${activeCat.negMark}
+              Marking: +${activeCat.positive ?? 1} / -${activeCat.negative ?? 0.33}
             </span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Topic / Subject</label>
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Topic Filter</label>
               <select onchange="state.launcherTopic=this.value; render();" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold">
                 ${topics.map(t => `<option value="${esc(t)}" ${state.launcherTopic === t ? 'selected' : ''}>${t === 'ALL' ? 'All Topics' : esc(t)}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Number of Questions</label>
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Question Count</label>
               <select onchange="state.launcherCount=this.value; render();" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold">
                 ${['5', '10', '20', '50', 'ALL'].map(n => `<option value="${n}" ${state.launcherCount === n ? 'selected' : ''}>${n === 'ALL' ? `All Available (${availableCount})` : `${n} Random Questions`}</option>`).join('')}
               </select>
@@ -986,14 +1238,14 @@
               Shuffle Options (A/B/C/D)
             </label>
             <button onclick="startRandomTest()" ${availableCount === 0 ? 'disabled' : ''} class="w-full sm:w-auto px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 disabled:opacity-40 transition active:scale-[0.99]">
-              Start Random ${state.launcherMode === 'practice' ? 'Practice' : 'Mock Test'} →
+              Start Random ${state.launcherMode === 'practice' ? 'Practice' : 'Mock Exam'} →
             </button>
           </div>
         </div>
 
-        <!-- Recent Test History -->
+        <!-- Recent History -->
         <div class="space-y-2.5">
-          <h3 class="font-extrabold text-sm uppercase tracking-wider text-slate-500">Recent Attempts</h3>
+          <h3 class="font-extrabold text-xs uppercase tracking-wider text-slate-500">Recent Attempts</h3>
           ${state.history.length ? state.history.slice(0, 8).map(h => `
             <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
               <div class="min-w-0">
@@ -1008,7 +1260,7 @@
                 <button onclick="state.reviewResultId='${esc(h.id)}'; navigate('#results');" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Review</button>
               </div>
             </div>
-          `).join('') : `<div class="p-6 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">No tests taken yet. Launch a random practice session above!</div>`}
+          `).join('') : `<div class="p-6 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">No attempts yet. Start a random practice session above!</div>`}
         </div>
       `;
     }
@@ -1032,14 +1284,14 @@
       return `
         <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="font-extrabold text-sm text-rose-800 dark:text-rose-200">${items.length} Mistake(s) to Master</div>
+            <div class="font-extrabold text-sm text-rose-800 dark:text-rose-200">${items.length} Mistake(s) Saved</div>
             <div class="text-xs text-rose-600 dark:text-rose-300">Answering them right in Retry Mode automatically clears them.</div>
           </div>
           <button onclick="startMistakesQuiz()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm">🔁 Retry All Mistakes</button>
         </div>
 
         <div class="space-y-3">
-          ${items.map((it, i) => `
+          ${items.map(it => `
             <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">${esc(getCategory(it.q.categoryId).name)} • ${esc(it.q.topic)}</span>
@@ -1048,7 +1300,7 @@
               <div class="font-semibold text-sm leading-relaxed">${it.q.text}</div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900">
-                  <strong>Your Wrong Answer:</strong> ${it.selectedText || '—'}
+                  <strong>Your Wrong Choice:</strong> ${it.selectedText || '—'}
                 </div>
                 <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
                   <strong>Correct Answer:</strong> ${it.q.options[it.q.correctIndex]}
@@ -1061,7 +1313,7 @@
       `;
     }
 
-    // --- MCQ RUNNER (#exam) ---
+    // --- EXAM RUNNER (#exam) ---
     function renderExamRunner() {
       const t = state.activeTest;
       const q = t.questions[t.currentIndex];
@@ -1074,7 +1326,7 @@
 
       return `
         <header class="safe-top shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
-          <button onclick="window.handleAndroidBack()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">← Exit</button>
+          <button onclick="pauseActiveExam()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">⏸ Pause</button>
           <div class="flex flex-col items-center min-w-0">
             ${t.mode === 'exam'
               ? `<div id="timer-badge" class="font-mono font-bold text-xs px-2.5 py-1 rounded-lg ${t.remainingSec <= 60 ? 'bg-rose-600 text-white animate-pulse' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'}">${fmtDuration(t.remainingSec)}</div>`
@@ -1082,7 +1334,7 @@
             }
             <div class="text-[10px] text-slate-500 truncate max-w-[160px]">${esc(q.topic)}</div>
           </div>
-          <button onclick="confirmFinishTest()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Finish</button>
+          <button onclick="confirmFinishTest()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Submit</button>
         </header>
 
         <main id="quiz-card-area" class="scroll-body p-4 sm:p-6">
@@ -1169,7 +1421,7 @@
       `;
     }
 
-    // --- RESULTS REVIEW SCREEN (#results) ---
+    // --- RESULTS REVIEW (#results) ---
     function renderResultsScreen() {
       const res = state.history.find(h => h.id === state.reviewResultId) || state.history[0];
       if (!res) return `<div class="p-8 text-center"><p>No result found.</p><button onclick="navigate('#home')" class="mt-4 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold">Home</button></div>`;
@@ -1236,19 +1488,20 @@
     }
 
     // ============================================================================
-    // 8. ADMIN & DATABASE PANEL (#master) — 3 DEDICATED TABS
+    // 9. MASTER SECTION (#master) — 4 SPACIOUS TABS
     // ============================================================================
     function renderMasterPin() {
       return `
         <div class="scroll-body safe-top safe-bottom flex items-center justify-center p-4">
           <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-200 dark:border-slate-800 space-y-4">
             <div class="flex items-center justify-between">
-              <h2 class="font-extrabold text-lg">🔐 Database Admin</h2>
+              <h2 class="font-extrabold text-lg">🔐 Master Control</h2>
               <button onclick="navigate('#home')" class="text-xs font-bold text-slate-500">← Home</button>
             </div>
+            <p class="text-xs text-slate-500">Enter your Master PIN to import HTML questions, manage categories, or sync to Google Drive.</p>
             <form onsubmit="unlockMaster(event)" class="space-y-4">
-              <input id="m-pin" type="password" inputmode="numeric" required placeholder="Admin PIN (Default: 1234)" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center font-mono text-lg tracking-widest" />
-              <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm">Unlock Database</button>
+              <input id="m-pin" type="password" inputmode="numeric" required placeholder="PIN (Default: 1234)" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center font-mono text-lg tracking-widest" />
+              <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">Unlock Master</button>
             </form>
           </div>
         </div>
@@ -1265,48 +1518,258 @@
 
     function renderMasterPanel() {
       const tabs = [
-        { id: 'questions', label: `1. Question Bank (${state.db.questions.length})` },
-        { id: 'categories', label: '2. Exam Categories' },
-        { id: 'sync', label: '3. Cloud Sync & Backup' }
+        { id: 'import', label: '📥 Import HTML / Bulk' },
+        { id: 'categories', label: `🗂️ Categories (${state.db.categories.length})` },
+        { id: 'bank', label: `📚 Question Bank (${state.db.questions.length})` },
+        { id: 'cloud', label: '☁️ Cloud & Backup' }
       ];
+
       let body = '';
-      if (state.masterTab === 'questions') body = renderMasterQuestions();
-      else if (state.masterTab === 'categories') body = renderMasterCategories();
-      else body = renderMasterSync();
+      if (state.masterTab === 'import') body = renderMasterImportTab();
+      else if (state.masterTab === 'categories') body = renderMasterCategoriesTab();
+      else if (state.masterTab === 'bank') body = renderMasterBankTab();
+      else body = renderMasterCloudTab();
 
       return `
         <header class="safe-top shrink-0 bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
-          <span class="font-extrabold text-sm sm:text-base truncate">⚙️ Question Bank &amp; Admin</span>
-          <button onclick="navigate('#home')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-bold">← Back to App</button>
+          <span class="font-extrabold text-sm sm:text-base truncate">⚙️ KnowledgeHub Master</span>
+          <button onclick="navigate('#home')" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-xs font-bold">← Back to Home</button>
         </header>
-        <div class="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
-          ${tabs.map(t => `<button onclick="state.masterTab='${t.id}'; render();" class="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${state.masterTab === t.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${t.label}</button>`).join('')}
+        <div class="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          ${tabs.map(t => `<button onclick="state.masterTab='${t.id}'; render();" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${state.masterTab === t.id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${t.label}</button>`).join('')}
         </div>
-        <main class="scroll-body safe-bottom p-4">
-          <div class="max-w-5xl mx-auto space-y-4">${body}</div>
+        <main class="scroll-body safe-bottom p-4 sm:p-6">
+          <div class="max-w-5xl mx-auto space-y-5">${body}</div>
         </main>
       `;
     }
 
-    // --- ADMIN TAB 1: QUESTION BANK ---
-    function renderMasterQuestions() {
-      const catOpts = `<option value="ALL">All Categories</option>` + state.db.categories.map(c => `<option value="${esc(c.id)}" ${state.masterQFilterCat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
-      const qTerm = state.masterQSearch.toLowerCase();
+    // --- MASTER TAB 1: IMPORT HTML / BULK ---
+    function renderMasterImportTab() {
+      const catOpts = state.db.categories.map(c => `<option value="${esc(c.id)}" ${state.importTargetCat === c.id ? 'selected' : ''}>${esc(c.icon || '📚')} ${esc(c.name)}</option>`).join('');
+
+      return `
+        <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-extrabold text-base sm:text-lg">📥 Import Questions</h2>
+              <p class="text-xs text-slate-500">Choose target category and import via HTML file/code, Plain Text, or JSON.</p>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+              <button onclick="state.importSubTab='html'; render();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.importSubTab === 'html' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs' : 'text-slate-500'}">HTML Import</button>
+              <button onclick="state.importSubTab='text'; render();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.importSubTab === 'text' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs' : 'text-slate-500'}">Plain Text</button>
+              <button onclick="state.importSubTab='json'; render();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.importSubTab === 'json' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs' : 'text-slate-500'}">JSON</button>
+            </div>
+          </div>
+
+          <!-- Shared Target Category & Default Topic -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Target Category</label>
+              <select id="imp-cat" onchange="state.importTargetCat=this.value;" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold">${catOpts}</select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Default Topic (Optional)</label>
+              <input id="imp-topic" type="text" value="${esc(state.importDefaultTopic)}" oninput="state.importDefaultTopic=this.value;" placeholder="e.g. Kerala Renaissance / Awards 2026" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm" />
+            </div>
+          </div>
+
+          ${state.importSubTab === 'html' ? `
+            <div class="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="px-4 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition">
+                  📂 Upload .html File
+                  <input type="file" accept=".html,.htm" onchange="handleHtmlFileUpload(event)" class="hidden" />
+                </label>
+                <div class="flex items-center gap-2">
+                  <button onclick="copyText(SAMPLE_HTML_TEMPLATE)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">📋 Copy Sample HTML</button>
+                  <button onclick="downloadSampleHtml()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">⬇ Download Sample .html</button>
+                </div>
+              </div>
+
+              <textarea id="imp-html-raw" rows="7" placeholder="Paste structured MCQ HTML (<div class='mcq' data-answer='B'>...) OR generic HTML paragraphs with numbered questions..." class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">${esc(state.importRawHtml)}</textarea>
+
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <button onclick="previewHtmlImport()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">👁 Preview Parsed Questions</button>
+              </div>
+            </div>
+
+            ${state.importPreviewList.length ? `
+              <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="font-extrabold text-sm text-emerald-800 dark:text-emerald-200">✅ Ready to Import: ${state.importPreviewList.length} Question(s)</div>
+                  <button onclick="commitParsedImport()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Import to Database</button>
+                </div>
+                <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  ${state.importPreviewList.slice(0, 10).map((q, i) => `
+                    <div class="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/70 dark:border-slate-800 text-xs space-y-1">
+                      <div class="font-bold text-indigo-600 dark:text-indigo-400">#${i + 1} • ${esc(q.topic)}</div>
+                      <div class="font-semibold">${q.text}</div>
+                      <div class="text-emerald-600 font-medium">Correct: ${String.fromCharCode(65 + q.correctIndex)}. ${q.options[q.correctIndex]}</div>
+                    </div>
+                  `).join('')}
+                  ${state.importPreviewList.length > 10 ? `<div class="text-center text-xs text-slate-500">...and ${state.importPreviewList.length - 10} more question(s)</div>` : ''}
+                </div>
+              </div>
+            ` : ''}
+          ` : state.importSubTab === 'text' ? `
+            <div class="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <textarea id="imp-text-raw" rows="8" placeholder="1. Capital of Kerala?&#10;A) Kochi&#10;B) Thiruvananthapuram&#10;C) Kollam&#10;D) Thrissur&#10;Answer: B&#10;Explanation: Thiruvananthapuram is the state capital." class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs"></textarea>
+              <div class="flex justify-end">
+                <button onclick="runPlainTextImport()" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Import Plain Text</button>
+              </div>
+            </div>
+          ` : `
+            <div class="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <textarea id="imp-json-raw" rows="8" placeholder='[{"topic":"PSC","text":"Question?","options":["A","B","C","D"],"correctIndex":1,"explanation":"..."}]' class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs"></textarea>
+              <div class="flex justify-end">
+                <button onclick="runJsonImport()" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Import JSON Array</button>
+              </div>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // --- MASTER TAB 2: CATEGORIES (SPACIOUS FUTURE-PROOF MANAGER) ---
+    function renderMasterCategoriesTab() {
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <!-- Add New Category Card -->
+          <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4 h-fit">
+            <div>
+              <h2 class="font-extrabold text-base">➕ Add New Category</h2>
+              <p class="text-xs text-slate-500">Expand KnowledgeHub anytime with UPSC, SSC, Railway, or Degree Level tabs.</p>
+            </div>
+            <form onsubmit="addNewCategoryInline(event)" class="space-y-3 text-xs">
+              <div>
+                <label class="block font-bold text-slate-500 mb-1">Category Name</label>
+                <input id="nc-name" type="text" required placeholder="e.g. UPSC Prelims" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block font-bold text-slate-500 mb-1">Icon / Emoji</label>
+                  <input id="nc-icon" type="text" value="📘" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-center" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-500 mb-1">Sec / Question</label>
+                  <input id="nc-sec" type="number" value="45" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block font-bold text-slate-500 mb-1">Positive Marks</label>
+                  <input id="nc-pos" type="number" step="0.1" value="1" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-500 mb-1">Negative Marks</label>
+                  <input id="nc-neg" type="number" step="0.01" value="0.33" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">Add Category</button>
+            </form>
+          </div>
+
+          <!-- Existing Categories List -->
+          <div class="lg:col-span-2 space-y-3">
+            <h3 class="font-extrabold text-sm uppercase tracking-wider text-slate-500">Active Categories (${state.db.categories.length})</h3>
+            ${state.db.categories.map(c => {
+              const cnt = state.db.questions.filter(q => q.categoryId === c.id).length;
+              return `
+                <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+                  <div class="flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-2xl">${esc(c.icon || '📚')}</div>
+                    <div>
+                      <div class="font-extrabold text-base">${esc(c.name)}</div>
+                      <div class="text-xs text-slate-500 mt-0.5">${cnt} questions • Marks: +${c.positive} / -${c.negative} • ${c.timePerQ}s/Q</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button onclick="openEditCategoryModal('${esc(c.id)}')" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Edit</button>
+                    <button onclick="deleteCategory('${esc(c.id)}')" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-bold">Delete</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function addNewCategoryInline(e) {
+      e.preventDefault();
+      const name = document.getElementById('nc-name').value.trim();
+      if (!name) return;
+      state.db.categories.push({
+        id: uid('cat'),
+        name,
+        icon: document.getElementById('nc-icon').value.trim() || '📘',
+        positive: Number(document.getElementById('nc-pos').value || 1),
+        negative: Number(document.getElementById('nc-neg').value || 0),
+        timePerQ: Number(document.getElementById('nc-sec').value || 45)
+      });
+      pushToCloud(`Category "${name}" added!`);
+    }
+
+    function openEditCategoryModal(catId) {
+      const c = state.db.categories.find(x => x.id === catId);
+      if (!c) return;
+      openModal(
+        'Edit Category',
+        `<div class="space-y-3 text-xs">
+          <div class="grid grid-cols-4 gap-2">
+            <input id="ec-icon" type="text" value="${esc(c.icon || '📚')}" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center text-base" />
+            <input id="ec-name" type="text" value="${esc(c.name)}" class="col-span-3 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="font-bold text-slate-500">+Mark</label><input id="ec-pos" type="number" step="0.1" value="${c.positive}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="font-bold text-slate-500">-Mark</label><input id="ec-neg" type="number" step="0.01" value="${c.negative}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="font-bold text-slate-500">Sec / Q</label><input id="ec-sec" type="number" value="${c.timePerQ}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+          </div>
+        </div>`,
+        `<button onclick="saveEditedCategory('${esc(catId)}')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save Changes</button>`,
+        'max-w-sm'
+      );
+    }
+
+    function saveEditedCategory(catId) {
+      const c = state.db.categories.find(x => x.id === catId);
+      if (!c) return;
+      c.name = document.getElementById('ec-name').value.trim() || c.name;
+      c.icon = document.getElementById('ec-icon').value.trim() || '📚';
+      c.positive = Number(document.getElementById('ec-pos').value || 1);
+      c.negative = Number(document.getElementById('ec-neg').value || 0);
+      c.timePerQ = Number(document.getElementById('ec-sec').value || 45);
+      closeModal();
+      pushToCloud('Category updated!');
+    }
+
+    function deleteCategory(catId) {
+      confirmDialog('Delete Category?', 'This removes the category tab (questions remain in All Exams unless deleted).', () => {
+        state.db.categories = state.db.categories.filter(c => c.id !== catId);
+        pushToCloud('Category deleted.');
+      }, 'Delete', true);
+    }
+
+    // --- MASTER TAB 3: QUESTION BANK ---
+    function renderMasterBankTab() {
+      const catOpts = `<option value="ALL">All Categories</option>` + state.db.categories.map(c => `<option value="${esc(c.id)}" ${state.bankFilterCat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+      const term = state.bankSearch.toLowerCase();
       const filtered = state.db.questions.filter(q => {
-        const matchCat = state.masterQFilterCat === 'ALL' || q.categoryId === state.masterQFilterCat;
-        const matchText = !qTerm || q.text.toLowerCase().includes(qTerm) || (q.topic || '').toLowerCase().includes(qTerm);
+        const matchCat = state.bankFilterCat === 'ALL' || q.categoryId === state.bankFilterCat;
+        const matchText = !term || q.text.toLowerCase().includes(term) || (q.topic || '').toLowerCase().includes(term);
         return matchCat && matchText;
       });
 
       return `
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 flex-1">
-            <select onchange="state.masterQFilterCat=this.value; render();" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold">${catOpts}</select>
-            <input type="text" value="${esc(state.masterQSearch)}" oninput="state.masterQSearch=this.value; render();" placeholder="Search question or topic..." class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs flex-1 min-w-[160px]" />
+            <select onchange="state.bankFilterCat=this.value; render();" class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold">${catOpts}</select>
+            <input type="text" value="${esc(state.bankSearch)}" oninput="state.bankSearch=this.value; render();" placeholder="Search questions or topics..." class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs flex-1 min-w-[160px]" />
           </div>
           <div class="flex items-center gap-2">
-            <button onclick="openBulkImportModal()" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">📥 Bulk Import</button>
-            <button onclick="openQuestionModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Question</button>
+            ${state.bankFilterCat !== 'ALL' ? `<button onclick="clearCategoryQuestions('${esc(state.bankFilterCat)}')" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-bold">🗑 Clear Category</button>` : ''}
+            <button onclick="openQuestionModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Question</button>
           </div>
         </div>
 
@@ -1332,11 +1795,11 @@
       const q = qId ? state.db.questions.find(x => x.id === qId) : null;
       const catOpts = state.db.categories.map(c => `<option value="${esc(c.id)}" ${q && q.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
       openModal(
-        q ? 'Edit Question' : 'Add Question to Database',
+        q ? 'Edit Question' : 'Add Single Question',
         `<div class="space-y-3 text-xs">
           <div class="grid grid-cols-2 gap-2">
             <select id="q-cat" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${catOpts}</select>
-            <input id="q-topic" type="text" value="${esc(q ? q.topic : '')}" placeholder="Topic (e.g. Kerala History)" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <input id="q-topic" type="text" value="${esc(q ? q.topic : '')}" placeholder="Topic" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
           </div>
           <textarea id="q-text" rows="3" placeholder="Question text (supports $KaTeX$)" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${esc(q ? q.text : '')}</textarea>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1348,7 +1811,7 @@
           <select id="q-ans" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
             ${[0,1,2,3].map(i => `<option value="${i}" ${q && q.correctIndex === i ? 'selected' : ''}>Correct Option: ${String.fromCharCode(65 + i)}</option>`).join('')}
           </select>
-          <textarea id="q-exp" rows="2" placeholder="Explanation (shown after answering)" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${esc(q ? q.explanation : '')}</textarea>
+          <textarea id="q-exp" rows="2" placeholder="Explanation" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${esc(q ? q.explanation : '')}</textarea>
         </div>`,
         `<button onclick="saveQuestion('${esc(qId || '')}')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save Question</button>`,
         'max-w-xl'
@@ -1371,179 +1834,55 @@
         state.db.questions.unshift({ id: uid('q'), categoryId, topic, text, options, correctIndex, explanation });
       }
       closeModal();
-      pushCloudDB('Question saved!');
+      pushToCloud('Question saved!');
     }
 
     function deleteQuestion(qId) {
       confirmDialog('Delete Question?', 'Remove this question from the database?', () => {
         state.db.questions = state.db.questions.filter(q => q.id !== qId);
-        pushCloudDB('Question deleted.');
+        pushToCloud('Question deleted.');
       }, 'Delete', true);
     }
 
-    function openBulkImportModal() {
-      const catOpts = state.db.categories.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
-      openModal(
-        '📥 Bulk Import Questions',
-        `<div class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-2">
-            <select id="bi-cat" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${catOpts}</select>
-            <input id="bi-topic" type="text" placeholder="Default Topic (e.g. Kerala PSC)" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
-          </div>
-          <textarea id="bi-raw" rows="8" placeholder="Paste numbered MCQs or a JSON array:\n\n1. Capital of Kerala?\nA) Kochi\nB) Thiruvananthapuram\nC) Kollam\nD) Thrissur\nAnswer: B\nExplanation: Thiruvananthapuram is the state capital." class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono"></textarea>
-        </div>`,
-        `<button onclick="runBulkImport()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Import Now</button>`,
-        'max-w-xl'
-      );
+    function clearCategoryQuestions(catId) {
+      const name = getCategory(catId).name;
+      confirmDialog(`Clear ${name}?`, `Delete ALL questions in "${name}"? This cannot be undone.`, () => {
+        state.db.questions = state.db.questions.filter(q => q.categoryId !== catId);
+        pushToCloud(`Cleared all questions in ${name}.`);
+      }, 'Clear All', true);
     }
 
-    function runBulkImport() {
-      const categoryId = document.getElementById('bi-cat').value;
-      const topic = document.getElementById('bi-topic').value.trim() || 'General';
-      const raw = document.getElementById('bi-raw').value.trim();
-      if (!raw) return;
-
-      const added = [];
-      if (raw.startsWith('[')) {
-        try {
-          const arr = JSON.parse(raw);
-          arr.forEach(item => {
-            if (item.text && Array.isArray(item.options) && item.options.length >= 2) {
-              added.push({
-                id: uid('q'),
-                categoryId: item.categoryId || categoryId,
-                topic: item.topic || topic,
-                text: item.text,
-                options: item.options,
-                correctIndex: Number(item.correctIndex || 0),
-                explanation: item.explanation || ''
-              });
-            }
-          });
-        } catch { return showToast('Invalid JSON format.', 'error'); }
-      } else {
-        const blocks = raw.split(/\n(?=\d+[\.\)]\s)/);
-        blocks.forEach(b => {
-          const lines = b.split('\n').map(l => l.trim()).filter(Boolean);
-          if (lines.length < 3) return;
-          const text = lines[0].replace(/^\d+[\.\)]\s*/, '');
-          const options = [];
-          let correctIndex = 0, explanation = '';
-          lines.slice(1).forEach(l => {
-            if (/^[A-Da-d][\.\)]\s*/.test(l)) options.push(l.replace(/^[A-Da-d][\.\)]\s*/, ''));
-            else if (/^(Answer|Ans)\s*:/i.test(l)) {
-              const idx = l.split(':')[1].trim().toUpperCase().charCodeAt(0) - 65;
-              if (idx >= 0 && idx <= 3) correctIndex = idx;
-            } else if (/^(Explanation|Exp)\s*:/i.test(l)) {
-              explanation = l.split(':').slice(1).join(':').trim();
-            }
-          });
-          if (text && options.length >= 2) added.push({ id: uid('q'), categoryId, topic, text, options, correctIndex, explanation });
-        });
-      }
-
-      if (!added.length) return showToast('No valid questions parsed.', 'error');
-      state.db.questions.unshift(...added);
-      closeModal();
-      pushCloudDB(`Imported ${added.length} question(s)!`);
-    }
-
-    // --- ADMIN TAB 2: EXAM CATEGORIES ---
-    function renderMasterCategories() {
+    // --- MASTER TAB 4: CLOUD & BACKUP ---
+    function renderMasterCloudTab() {
       return `
-        <div class="flex items-center justify-between">
-          <h3 class="font-extrabold text-base">Exam Tabs / Categories</h3>
-          <button onclick="openCategoryModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Exam Tab</button>
-        </div>
-        <div class="space-y-2.5">
-          ${state.db.categories.map(c => `
-            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div class="font-bold text-sm">${esc(c.name)}</div>
-                <div class="text-xs text-slate-500">Marks: +${c.posMark} / -${c.negMark} • ${c.secPerQ}s per question</div>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <button onclick="openCategoryModal('${esc(c.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold">Edit</button>
-                <button onclick="deleteCategory('${esc(c.id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-bold">Delete</button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      `;
-    }
-
-    function openCategoryModal(catId = null) {
-      const c = catId ? state.db.categories.find(x => x.id === catId) : null;
-      openModal(
-        c ? 'Edit Exam Category' : 'Add Exam Category',
-        `<div class="space-y-3 text-xs">
-          <input id="c-name" type="text" value="${esc(c ? c.name : '')}" placeholder="e.g. Kerala PSC Police Constable" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
-          <div class="grid grid-cols-3 gap-2">
-            <div><label class="font-bold text-slate-500">+Mark</label><input id="c-pos" type="number" step="0.1" value="${c ? c.posMark : 1}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
-            <div><label class="font-bold text-slate-500">-Mark</label><input id="c-neg" type="number" step="0.01" value="${c ? c.negMark : 0.33}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
-            <div><label class="font-bold text-slate-500">Sec / Q</label><input id="c-sec" type="number" value="${c ? c.secPerQ : 45}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
-          </div>
-        </div>`,
-        `<button onclick="saveCategory('${esc(catId || '')}')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save Category</button>`,
-        'max-w-sm'
-      );
-    }
-
-    function saveCategory(catId) {
-      const name = document.getElementById('c-name').value.trim();
-      if (!name) return showToast('Name required.', 'error');
-      const data = {
-        name,
-        posMark: Number(document.getElementById('c-pos').value || 1),
-        negMark: Number(document.getElementById('c-neg').value || 0),
-        secPerQ: Number(document.getElementById('c-sec').value || 45)
-      };
-      if (catId) {
-        const c = state.db.categories.find(x => x.id === catId);
-        if (c) Object.assign(c, data);
-      } else {
-        state.db.categories.push({ id: uid('cat'), ...data });
-      }
-      closeModal();
-      pushCloudDB('Category saved!');
-    }
-
-    function deleteCategory(catId) {
-      confirmDialog('Delete Category?', 'Remove this exam tab?', () => {
-        state.db.categories = state.db.categories.filter(c => c.id !== catId);
-        pushCloudDB('Category deleted.');
-      }, 'Delete', true);
-    }
-
-    // --- ADMIN TAB 3: CLOUD SYNC & BACKUP ---
-    function renderMasterSync() {
-      return `
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            <h3 class="font-extrabold text-base">Security &amp; Cloud Sync</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 class="font-extrabold text-base">☁️ Google Apps Script Cloud Sync</h3>
             <div>
-              <label class="block text-xs font-bold text-slate-500 mb-1">Admin PIN</label>
-              <div class="flex gap-2">
-                <input id="s-pin" type="text" value="${esc(state.db.settings.masterPin || '1234')}" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm" />
-                <button onclick="updatePin()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Update</button>
-              </div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Web App URL (ending in /exec)</label>
+              <input id="c-url" type="url" value="${esc(CLOUD_API_URL)}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
             </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-500 mb-1">Google Apps Script URL (Optional)</label>
-              <div class="flex gap-2">
-                <input id="s-url" type="url" value="${esc(CLOUD_API_URL)}" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
-                <button onclick="saveCloudUrl()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            <h3 class="font-extrabold text-base">Backup &amp; Restore</h3>
-            <p class="text-xs text-slate-500">Export your entire Question Bank and Exam Categories as a JSON file, or restore a previous backup.</p>
             <div class="flex flex-wrap gap-2">
-              <button onclick="downloadBackup()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">⬇ Download Backup (.json)</button>
+              <button onclick="saveCloudUrlOnly()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold">Save URL</button>
+              <button onclick="saveCloudUrlOnly(); pushToCloud('Database pushed!');" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">⬆ Push to Cloud</button>
+              <button onclick="saveCloudUrlOnly(); pullFromCloud(false);" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">⬇ Pull from Cloud</button>
+            </div>
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+              <label class="block text-xs font-bold text-slate-500 mb-1">Change Master PIN</label>
+              <div class="flex gap-2">
+                <input id="c-pin" type="text" value="${esc(state.db.settings.masterPin || '1234')}" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm" />
+                <button onclick="updateMasterPin()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Update PIN</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 class="font-extrabold text-base">💾 JSON Backup &amp; Restore</h3>
+            <p class="text-xs text-slate-500">Download a complete offline copy of your categories and questions, or restore from a saved `.json` file.</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="downloadBackup()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">⬇ Download JSON Backup</button>
               <label class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold cursor-pointer">
-                ⬆ Restore Backup (.json)
+                ⬆ Restore JSON Backup
                 <input type="file" accept=".json" onchange="restoreBackup(event)" class="hidden" />
               </label>
             </div>
@@ -1552,24 +1891,24 @@
       `;
     }
 
-    function updatePin() {
-      const p = document.getElementById('s-pin').value.trim();
-      if (!p) return;
-      state.db.settings.masterPin = p;
-      pushCloudDB('Admin PIN updated!');
+    function saveCloudUrlOnly() {
+      const val = (document.getElementById('c-url')?.value || '').trim();
+      CLOUD_API_URL = val;
+      localStorage.setItem(STORAGE_KEYS.CLOUD_URL, val);
     }
 
-    function saveCloudUrl() {
-      CLOUD_API_URL = document.getElementById('s-url').value.trim();
-      localStorage.setItem(STORAGE_KEYS.CLOUD_URL, CLOUD_API_URL);
-      syncCloud(false);
+    function updateMasterPin() {
+      const p = (document.getElementById('c-pin')?.value || '').trim();
+      if (!p) return;
+      state.db.settings.masterPin = p;
+      pushToCloud('Master PIN updated!');
     }
 
     function downloadBackup() {
       const blob = new Blob([JSON.stringify(state.db, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `pscmaster_db_${Date.now()}.json`;
+      a.download = `knowledgehub_backup_${Date.now()}.json`;
       a.click();
     }
 
@@ -1580,22 +1919,22 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          if (!Array.isArray(parsed.questions)) throw new Error('Invalid');
+          if (!Array.isArray(parsed.questions) || !Array.isArray(parsed.categories)) throw new Error('Invalid');
           state.db = parsed;
-          pushCloudDB('Database restored!');
+          pushToCloud('Database restored!');
         } catch { showToast('Invalid JSON backup file.', 'error'); }
       };
       reader.readAsText(file);
     }
 
     // ============================================================================
-    // 9. BOOTSTRAP
+    // 10. BOOTSTRAP
     // ============================================================================
     window.addEventListener('hashchange', handleRouteChange);
     window.addEventListener('DOMContentLoaded', () => {
       initTheme();
       loadStorage();
-      if (CLOUD_API_URL) syncCloud(true);
+      if (CLOUD_API_URL) pullFromCloud(true);
       handleRouteChange();
     });
   </script>
