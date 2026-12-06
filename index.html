@@ -395,10 +395,11 @@
       // Master section state
       masterUnlocked: false,
       masterTab: 'import', // 'import' | 'categories' | 'bank' | 'cloud'
-      importSubTab: 'html', // 'html' | 'text' | 'json'
+      importSubTab: 'html', // 'html' | 'qa' | 'text' | 'json'
       importTargetCat: 'psc',
       importDefaultTopic: '',
       importRawHtml: '',
+      importRawQa: '',
       importPreviewList: [],
       bankFilterCat: 'ALL',
       bankSearch: '',
@@ -1278,14 +1279,131 @@
     }
 
     function handleHtmlFileUpload(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      Promise.all(files.map(file => new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = ev => resolve(String(ev.target.result || ''));
+        reader.onerror = () => resolve('');
+        reader.readAsText(file);
+      }))).then(contents => {
+        state.importRawHtml = contents.join('\n');
+        const ta = document.getElementById('imp-html-raw');
+        if (ta) ta.value = state.importRawHtml;
+        previewHtmlImport();
+      });
+    }
+
+    // Smart One-Liner (Question - Answer) to 4-Option MCQ Auto-Generator
+    function parseOneLinerToMcqs(rawText, defaultCatId, defaultTopic) {
+      const lines = String(rawText || '')
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(l => l && !/^(?:\[Page\s*\d+\]|KERALA\s*PSC|APSOCK|PSCCK|SRALA|FRAMA|GK\.COM|TERALA)/i.test(l));
+
+      // Merge wrapped lines belonging to the same numbered question
+      const numberedCount = lines.filter(l => /^\d+\.\s*/.test(l)).length;
+      const entries = [];
+      if (numberedCount >= 3) {
+        let current = '';
+        for (const line of lines) {
+          if (/^\d+\.\s*/.test(line)) {
+            if (current) entries.push(current.trim());
+            current = line.replace(/^\d+\.\s*/, '');
+          } else {
+            current += (current ? ' ' : '') + line;
+          }
+        }
+        if (current) entries.push(current.trim());
+      } else {
+        entries.push(...lines.map(l => l.replace(/^\d+\.\s*/, '')));
+      }
+
+      // Extract (question, answer) pairs using the last dash separator
+      const pairs = [];
+      for (const entry of entries) {
+        const match = entry.match(/^([\s\S]+?)\s+[-–—]\s+([^\-–—]+)$/) || entry.match(/^([\s\S]+?)[-–—]\s*([^\-–—]+)$/);
+        if (!match) continue;
+        const q = match[1].trim();
+        const a = match[2].trim();
+        if (q.length >= 6 && a.length >= 1) {
+          pairs.push({ q, a });
+        }
+      }
+      if (!pairs.length) return [];
+
+      // Group unique answers by type so distractors look realistic
+      const classify = ans => {
+        if (/^\d{4}$/.test(ans)) return 'year';
+        if (/\b\d{4}\b/.test(ans)) return 'date';
+        if (/^[\d,\.]+$/.test(ans)) return 'number';
+        return 'text';
+      };
+
+      const buckets = { year: new Set(), date: new Set(), number: new Set(), text: new Set() };
+      pairs.forEach(p => buckets[classify(p.a)].add(p.a));
+      const allUniqueAnswers = Array.from(new Set(pairs.map(p => p.a)));
+
+      return pairs.map(p => {
+        const type = classify(p.a);
+        const samePool = Array.from(buckets[type]).filter(x => x !== p.a);
+        let distractors = fisherYatesShuffle(samePool).slice(0, 3);
+
+        // Fallback if fewer than 3 distractors exist in the same bucket
+        if (distractors.length < 3 && type === 'year') {
+          const y = parseInt(p.a, 10);
+          [y - 3, y - 1, y + 1, y + 2, y + 4].forEach(cand => {
+            if (distractors.length < 3 && String(cand) !== p.a && !distractors.includes(String(cand))) {
+              distractors.push(String(cand));
+            }
+          });
+        }
+        if (distractors.length < 3) {
+          const fallbackPool = allUniqueAnswers.filter(x => x !== p.a && !distractors.includes(x));
+          distractors.push(...fisherYatesShuffle(fallbackPool).slice(0, 3 - distractors.length));
+        }
+
+        const options = fisherYatesShuffle([p.a, ...distractors]);
+        const correctIndex = options.indexOf(p.a);
+        return {
+          id: uid('q'),
+          categoryId: defaultCatId,
+          topic: defaultTopic || 'Kerala Renaissance',
+          text: p.q.endsWith('?') ? p.q : p.q + '?',
+          options,
+          correctIndex,
+          explanation: `ശരിയുത്തരം: ${p.a}`
+        };
+      });
+    }
+
+    function previewQaImport() {
+      const raw = (document.getElementById('imp-qa-raw')?.value || state.importRawQa || '').trim();
+      const cat = document.getElementById('imp-cat')?.value || state.importTargetCat;
+      const topic = (document.getElementById('imp-topic')?.value || '').trim();
+      state.importRawQa = raw;
+      state.importTargetCat = cat;
+      state.importDefaultTopic = topic;
+
+      const parsed = parseOneLinerToMcqs(raw, cat, topic);
+      state.importPreviewList = parsed;
+      if (!parsed.length) {
+        showToast('No "Question - Answer" pairs found.', 'warning');
+      } else {
+        showToast(`Auto-generated ${parsed.length} MCQs! Click Import to add them all.`, 'success');
+      }
+      render();
+    }
+
+    function handleQaFileUpload(e) {
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = ev => {
-        state.importRawHtml = String(ev.target.result || '');
-        const ta = document.getElementById('imp-html-raw');
-        if (ta) ta.value = state.importRawHtml;
-        previewHtmlImport();
+        state.importRawQa = String(ev.target.result || '');
+        const ta = document.getElementById('imp-qa-raw');
+        if (ta) ta.value = state.importRawQa;
+        previewQaImport();
       };
       reader.readAsText(file);
     }
@@ -1323,6 +1441,7 @@
       const list = [...state.importPreviewList];
       state.importPreviewList = [];
       state.importRawHtml = '';
+      state.importRawQa = '';
       dedupeAndAddQuestions(list);
     }
 
@@ -2080,9 +2199,14 @@
               <h2 class="font-extrabold text-base">📥 Smart Question Importer</h2>
               <p class="text-xs text-slate-500">Duplicate questions are automatically skipped on import.</p>
             </div>
-            <div class="flex items-center gap-1.5">
-              ${['html', 'text', 'json'].map(st => `
-                <button onclick="state.importSubTab='${st}'; render();" class="px-3 py-1.5 rounded-xl text-xs font-bold uppercase ${state.importSubTab === st ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}">${st}</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${[
+                { id: 'html', label: 'HTML' },
+                { id: 'qa', label: '⚡ Q&A Auto-MCQ' },
+                { id: 'text', label: 'Text' },
+                { id: 'json', label: 'JSON' }
+              ].map(st => `
+                <button onclick="state.importSubTab='${st.id}'; state.importPreviewList=[]; render();" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.importSubTab === st.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}">${st.label}</button>
               `).join('')}
             </div>
           </div>
@@ -2101,8 +2225,8 @@
           ${state.importSubTab === 'html' ? `
             <div class="flex flex-wrap items-center gap-2">
               <label class="px-3.5 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer">
-                📂 Upload .html File
-                <input type="file" accept=".html,.htm" onchange="handleHtmlFileUpload(event)" class="hidden" />
+                📂 Upload .html File(s)
+                <input type="file" accept=".html,.htm" multiple onchange="handleHtmlFileUpload(event)" class="hidden" />
               </label>
               <button onclick="copyToClipboard(SAMPLE_HTML_TEMPLATE, 'Sample HTML copied!')" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">📋 Copy Sample HTML</button>
               <button onclick="downloadSampleHtml()" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">⬇ Sample .html</button>
@@ -2119,13 +2243,48 @@
 
             ${state.importPreviewList.length ? `
               <div data-scroll-id="import-preview" class="max-h-64 overflow-y-auto space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                ${state.importPreviewList.map((q, i) => `
+                ${state.importPreviewList.slice(0, 50).map((q, i) => `
                   <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs space-y-1">
                     <div class="font-bold text-indigo-600 dark:text-indigo-400">#${i + 1} • ${esc(getCategory(q.categoryId).name)} • ${esc(q.topic)}</div>
                     <div class="font-semibold">${q.text}</div>
                     <div class="text-emerald-600">Ans: ${q.options[q.correctIndex]}</div>
                   </div>
                 `).join('')}
+                ${state.importPreviewList.length > 50 ? `<div class="text-center text-xs text-slate-500 py-2">...and ${state.importPreviewList.length - 50} more ready to import!</div>` : ''}
+              </div>
+            ` : ''}
+          ` : state.importSubTab === 'qa' ? `
+            <div class="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-200 space-y-1">
+              <div class="font-extrabold">⚡ Bulk 500-Question One-Liner Converter</div>
+              <div>Paste all <code>1. Question - Answer</code> lines directly from your PDF (or upload a <code>.txt</code> file). KnowledgeHub automatically creates 4-option MCQs by matching years with years, dates with dates, and names with names!</div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="px-3.5 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer">
+                📂 Upload .txt File
+                <input type="file" accept=".txt" onchange="handleQaFileUpload(event)" class="hidden" />
+              </label>
+            </div>
+
+            <textarea id="imp-qa-raw" rows="8" oninput="state.importRawQa=this.value;" placeholder="1. വാസ്കോ ഡ ഗാമ കാപ്പാട് കപ്പലിറങ്ങിയത് എന്നാണ് - 1498 മെയ് 20&#10;2. കൂനൻ കുരിശ് പ്രതിജ്ഞ നടന്ന വർഷം - 1653&#10;3. കേരള സിംഹം എന്നറിയപ്പെട്ട രാജാവ് - പഴശ്ശിരാജ" class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs leading-relaxed">${esc(state.importRawQa)}</textarea>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <button onclick="previewQaImport()" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">⚡ Generate MCQs &amp; Preview</button>
+              ${state.importPreviewList.length ? `
+                <button onclick="commitParsedImport()" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">✓ Import All ${state.importPreviewList.length} MCQs</button>
+              ` : ''}
+            </div>
+
+            ${state.importPreviewList.length ? `
+              <div data-scroll-id="import-preview" class="max-h-64 overflow-y-auto space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                ${state.importPreviewList.slice(0, 50).map((q, i) => `
+                  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs space-y-1">
+                    <div class="font-bold text-indigo-600 dark:text-indigo-400">#${i + 1} • ${esc(getCategory(q.categoryId).name)}</div>
+                    <div class="font-semibold">${q.text}</div>
+                    <div class="text-slate-500">Options: ${q.options.map((o, idx) => idx === q.correctIndex ? `<strong class="text-emerald-600">${esc(o)}</strong>` : esc(o)).join(' • ')}</div>
+                  </div>
+                `).join('')}
+                ${state.importPreviewList.length > 50 ? `<div class="text-center text-xs text-slate-500 py-2">...and ${state.importPreviewList.length - 50} more MCQs ready to import!</div>` : ''}
               </div>
             ` : ''}
           ` : state.importSubTab === 'text' ? `
