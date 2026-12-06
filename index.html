@@ -1,0 +1,2729 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>EduMaster — Academic & MCQ Exam Portal</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- KaTeX for Math & Science Formulas -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Android WebView-Safe Fixed-Viewport App Shell */
+    html, body, #app {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .safe-top {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    .safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .scroll-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+
+    /* Hide scrollbar for horizontal tab strips */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Shimmer Skeleton */
+    @keyframes shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .skeleton {
+      background: linear-gradient(90deg, rgba(148,163,184,0.15) 25%, rgba(148,163,184,0.3) 50%, rgba(148,163,184,0.15) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+    }
+
+    /* Note content typography */
+    .note-prose h1 { font-size: 1.5rem; font-weight: 800; margin: 1rem 0 0.5rem; }
+    .note-prose h2 { font-size: 1.25rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+    .note-prose h3 { font-size: 1.05rem; font-weight: 700; margin: 0.75rem 0 0.4rem; }
+    .note-prose p { margin: 0.5rem 0; line-height: 1.65; }
+    .note-prose ul, .note-prose ol { margin: 0.5rem 0 0.5rem 1.25rem; list-style: disc; }
+    .note-prose ol { list-style: decimal; }
+    .note-prose blockquote { border-left: 4px solid #6366f1; padding-left: 0.85rem; margin: 0.75rem 0; opacity: 0.9; }
+    .note-prose code { font-family: 'JetBrains Mono', monospace; font-size: 0.875em; padding: 0.1rem 0.35rem; border-radius: 0.375rem; background: rgba(99,102,241,0.12); }
+    .note-prose table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.9rem; }
+    .note-prose th, .note-prose td { border: 1px solid rgba(148,163,184,0.35); padding: 0.5rem; text-align: left; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased selection:bg-indigo-500 selection:text-white">
+  <!-- Main App Shell -->
+  <div id="app" class="w-full h-full flex flex-col"></div>
+
+  <!-- Global Modal Container -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden"></div>
+
+  <!-- Global Toast Container -->
+  <div id="toast-root" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * EDUMASTER — ACADEMIC & MCQ EXAM PORTAL (SINGLE-FILE PRODUCTION BUILD)
+     * ============================================================================
+     * Architecture:
+     *  - Fixed-viewport Android WebView-safe Flex Column shell
+     *  - Hash Routing: #login, #home, #note/{id}, #exam/{id}, #results, #master
+     *  - window.handleAndroidBack() for hardware back button support
+     *  - Student-safe cloud actions (studentLogin, studentPresence, addDoubt, addResult)
+     *  - Master-only full save (saveAll) guarded by hasSyncedCloudOnce
+     *  - Offline Exam Submission Queue with auto-upload & manual "Upload Now" banner
+     *  - KaTeX auto-render across notes, questions, options, and explanations
+     */
+
+    // ============================================================================
+    // 1. CONFIGURATION & STORAGE KEYS
+    // ============================================================================
+    const STORAGE_KEYS = {
+      DB: 'edumaster_local_db_v1',
+      SESSION: 'edumaster_student_session_v1',
+      THEME: 'edumaster_theme_v1',
+      CLOUD_URL: 'edumaster_cloud_api_url_v1',
+      OFFLINE_QUEUE: 'edumaster_offline_queue_v1',
+      PAUSED_EXAM: 'edumaster_paused_exam_v1',
+      NOTIF_SEEN: 'edumaster_notif_seen_v1',
+      MASTER_AUTH: 'edumaster_master_auth_v1'
+    };
+
+    // Default Cloud API URL (blank = immediate local demo mode; configurable in Master Settings)
+    let CLOUD_API_URL = localStorage.getItem(STORAGE_KEYS.CLOUD_URL) || '';
+
+    // ============================================================================
+    // 2. PRELOADED DEMO DATASET (WORKS OUT OF THE BOX)
+    // ============================================================================
+    function createDemoDB() {
+      const now = Date.now();
+      return {
+        settings: {
+          masterPin: '1234',
+          leaderboardEnabled: true,
+          portalName: 'EduMaster'
+        },
+        classes: [
+          { id: 'cls_10', name: 'Class 10 — Science & Math', mcqEnabled: true },
+          { id: 'cls_12', name: 'Class 12 — Physics & Calculus', mcqEnabled: true }
+        ],
+        chapters: [
+          {
+            id: 'ch_1',
+            classId: 'cls_10',
+            title: 'Quadratic Equations & Roots',
+            subject: 'Mathematics',
+            format: 'html',
+            order: 1,
+            createdAt: now - 86400000 * 4,
+            content: `
+              <h2>Standard Form of a Quadratic Equation</h2>
+              <p>A quadratic equation in variable $x$ is of the form:</p>
+              <p>$$ax^2 + bx + c = 0, \\quad a \\neq 0$$</p>
+              <h3>Quadratic Formula</h3>
+              <p>The roots are given by:</p>
+              <p>$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$</p>
+              <blockquote><strong>Discriminant ($D = b^2 - 4ac$):</strong><br/>
+              • If $D > 0$: Two distinct real roots.<br/>
+              • If $D = 0$: Two equal real roots.<br/>
+              • If $D < 0$: No real roots (complex conjugates).</blockquote>
+              <h3>Sum and Product of Roots</h3>
+              <p>If $\\alpha$ and $\\beta$ are roots, then $\\alpha + \\beta = -\\frac{b}{a}$ and $\\alpha\\beta = \\frac{c}{a}$.</p>
+            `
+          },
+          {
+            id: 'ch_2',
+            classId: 'cls_10',
+            title: 'Electricity — Ohm’s Law & Circuits',
+            subject: 'Physics',
+            format: 'html',
+            order: 2,
+            createdAt: now - 86400000 * 2,
+            content: `
+              <h2>Ohm's Law</h2>
+              <p>At constant temperature, the current $I$ flowing through a conductor is directly proportional to the potential difference $V$ across its ends:</p>
+              <p>$$V = I \\cdot R$$</p>
+              <h3>Resistors in Series & Parallel</h3>
+              <ul>
+                <li><strong>Series:</strong> $R_{\\text{eq}} = R_1 + R_2 + R_3$</li>
+                <li><strong>Parallel:</strong> $\\frac{1}{R_{\\text{eq}}} = \\frac{1}{R_1} + \\frac{1}{R_2} + \\frac{1}{R_3}$</li>
+              </ul>
+              <p>Electrical Power dissipated: $P = VI = I^2R = \\frac{V^2}{R}$.</p>
+            `
+          },
+          {
+            id: 'ch_3',
+            classId: 'cls_12',
+            title: 'Derivatives & Chain Rule Essentials',
+            subject: 'Calculus',
+            format: 'html',
+            order: 1,
+            createdAt: now - 86400000 * 3,
+            content: `
+              <h2>Fundamental Derivatives</h2>
+              <p>For any real $n$, $\\frac{d}{dx}(x^n) = nx^{n-1}$. For exponential and trigonometric functions:</p>
+              <p>$$\\frac{d}{dx}(e^x) = e^x, \\quad \\frac{d}{dx}(\\sin x) = \\cos x, \\quad \\frac{d}{dx}(\\ln x) = \\frac{1}{x}$$</p>
+              <h3>Chain Rule</h3>
+              <p>If $y = f(g(x))$, then $\\frac{dy}{dx} = f'(g(x)) \\cdot g'(x)$.</p>
+            `
+          }
+        ],
+        exams: [
+          {
+            id: 'ex_1',
+            classId: 'cls_10',
+            title: 'Quadratic & Circuits Mock Test #1',
+            subject: 'Math & Physics',
+            durationMin: 10,
+            posMark: 4,
+            negMark: 1,
+            scheduleEnabled: false,
+            startTime: '',
+            endTime: '',
+            shuffleQuestions: true,
+            shuffleOptions: false,
+            tabSwitchLimit: 3,
+            createdAt: now - 86400000 * 2,
+            retakeGrants: [],
+            questions: [
+              {
+                id: 'q_1',
+                text: 'What is the discriminant $D$ of the quadratic equation $2x^2 - 4x + 3 = 0$?',
+                options: ['$D = -8$', '$D = 8$', '$D = 40$', '$D = 0$'],
+                correctIndex: 0,
+                explanation: 'Using $D = b^2 - 4ac = (-4)^2 - 4(2)(3) = 16 - 24 = -8$. Since $D < 0$, it has no real roots.'
+              },
+              {
+                id: 'q_2',
+                text: 'Two resistors of $6\\,\\Omega$ and $3\\,\\Omega$ are connected in parallel. What is their equivalent resistance $R_{\\text{eq}}$?',
+                options: ['$9\\,\\Omega$', '$2\\,\\Omega$', '$4.5\\,\\Omega$', '$1.5\\,\\Omega$'],
+                correctIndex: 1,
+                explanation: 'For parallel resistors: $\\frac{1}{R_{\\text{eq}}} = \\frac{1}{6} + \\frac{1}{3} = \\frac{3}{6} = \\frac{1}{2} \\Rightarrow R_{\\text{eq}} = 2\\,\\Omega$.'
+              },
+              {
+                id: 'q_3',
+                text: 'If $\\alpha$ and $\\beta$ are roots of $x^2 - 5x + 6 = 0$, find $\\alpha + \\beta$.',
+                options: ['$-5$', '$6$', '$5$', '$-6$'],
+                correctIndex: 2,
+                explanation: 'Sum of roots $\\alpha + \\beta = -\\frac{b}{a} = -\\frac{-5}{1} = 5$.'
+              },
+              {
+                id: 'q_4',
+                text: 'A bulb draws $0.5\\,\\text{A}$ at $220\\,\\text{V}$. What is its power consumption $P$?',
+                options: ['$110\\,\\text{W}$', '$440\\,\\text{W}$', '$220\\,\\text{W}$', '$55\\,\\text{W}$'],
+                correctIndex: 0,
+                explanation: 'Using $P = V \\cdot I = 220 \\times 0.5 = 110\\,\\text{W}$.'
+              }
+            ]
+          },
+          {
+            id: 'ex_2',
+            classId: 'cls_12',
+            title: 'Calculus Rapid Drill',
+            subject: 'Calculus',
+            durationMin: 8,
+            posMark: 1,
+            negMark: 0,
+            scheduleEnabled: false,
+            startTime: '',
+            endTime: '',
+            shuffleQuestions: false,
+            shuffleOptions: false,
+            tabSwitchLimit: 2,
+            createdAt: now - 86400000,
+            retakeGrants: [],
+            questions: [
+              {
+                id: 'q_21',
+                text: 'Evaluate $\\frac{d}{dx}(\\sin(3x))$.',
+                options: ['$\\cos(3x)$', '$3\\cos(3x)$', '$-3\\cos(3x)$', '$3\\sin(3x)$'],
+                correctIndex: 1,
+                explanation: 'By the chain rule, $\\frac{d}{dx}\\sin(3x) = \\cos(3x) \\cdot 3 = 3\\cos(3x)$.'
+              },
+              {
+                id: 'q_22',
+                text: 'What is $\\int_0^1 2x\\,dx$?',
+                options: ['$0$', '$1$', '$2$', '$0.5$'],
+                correctIndex: 1,
+                explanation: '$\\int_0^1 2x\\,dx = [x^2]_0^1 = 1^2 - 0^2 = 1$.'
+              }
+            ]
+          }
+        ],
+        students: [
+          {
+            key: 'aarav sharma::cls_10',
+            name: 'Aarav Sharma',
+            classId: 'cls_10',
+            pin: '1111',
+            firstLogin: now - 86400000 * 5,
+            lastLogin: now - 3600000,
+            lastActive: now - 60000,
+            totalLogins: 6,
+            loginHistory: [now - 86400000 * 5, now - 86400000 * 2, now - 3600000],
+            expelled: false,
+            expelReason: ''
+          },
+          {
+            key: 'meera nair::cls_10',
+            name: 'Meera Nair',
+            classId: 'cls_10',
+            pin: '2222',
+            firstLogin: now - 86400000 * 4,
+            lastLogin: now - 7200000,
+            lastActive: now - 7200000,
+            totalLogins: 4,
+            loginHistory: [now - 86400000 * 4, now - 7200000],
+            expelled: false,
+            expelReason: ''
+          }
+        ],
+        results: [
+          {
+            id: 'res_demo_1',
+            examId: 'ex_1',
+            examTitle: 'Quadratic & Circuits Mock Test #1',
+            subject: 'Math & Physics',
+            classId: 'cls_10',
+            studentKey: 'aarav sharma::cls_10',
+            studentName: 'Aarav Sharma',
+            score: 11,
+            maxScore: 16,
+            percentage: 68.8,
+            accuracy: 75.0,
+            correct: 3,
+            wrong: 1,
+            skipped: 0,
+            tabSwitches: 0,
+            timeTakenSec: 215,
+            submittedAt: now - 3500000,
+            answers: [
+              { questionId: 'q_1', text: 'What is the discriminant $D$ of the quadratic equation $2x^2 - 4x + 3 = 0$?', options: ['$D = -8$', '$D = 8$', '$D = 40$', '$D = 0$'], selectedIndex: 0, correctIndex: 0, explanation: 'Using $D = b^2 - 4ac = (-4)^2 - 4(2)(3) = 16 - 24 = -8$.' },
+              { questionId: 'q_2', text: 'Two resistors of $6\\,\\Omega$ and $3\\,\\Omega$ are connected in parallel. What is their equivalent resistance $R_{\\text{eq}}$?', options: ['$9\\,\\Omega$', '$2\\,\\Omega$', '$4.5\\,\\Omega$', '$1.5\\,\\Omega$'], selectedIndex: 0, correctIndex: 1, explanation: 'For parallel resistors: $\\frac{1}{R_{\\text{eq}}} = \\frac{1}{6} + \\frac{1}{3} = \\frac{1}{2} \\Rightarrow R_{\\text{eq}} = 2\\,\\Omega$.' },
+              { questionId: 'q_3', text: 'If $\\alpha$ and $\\beta$ are roots of $x^2 - 5x + 6 = 0$, find $\\alpha + \\beta$.', options: ['$-5$', '$6$', '$5$', '$-6$'], selectedIndex: 2, correctIndex: 2, explanation: 'Sum of roots $\\alpha + \\beta = -\\frac{b}{a} = 5$.' },
+              { questionId: 'q_4', text: 'A bulb draws $0.5\\,\\text{A}$ at $220\\,\\text{V}$. What is its power consumption $P$?', options: ['$110\\,\\text{W}$', '$440\\,\\text{W}$', '$220\\,\\text{W}$', '$55\\,\\text{W}$'], selectedIndex: 0, correctIndex: 0, explanation: 'Using $P = V \\cdot I = 220 \\times 0.5 = 110\\,\\text{W}$.' }
+            ]
+          }
+        ],
+        notices: [
+          {
+            id: 'not_1',
+            classId: 'ALL',
+            title: 'Welcome to EduMaster Portal!',
+            body: 'Review the latest KaTeX-formatted Study Notes before attempting your weekly MCQ Mock Tests.',
+            createdAt: now - 86400000
+          }
+        ],
+        doubts: [
+          {
+            id: 'dbt_1',
+            classId: 'cls_10',
+            studentKey: 'aarav sharma::cls_10',
+            studentName: 'Aarav Sharma',
+            question: 'When is the discriminant equal to zero in a quadratic equation?',
+            reply: 'When $b^2 = 4ac$, both roots are real and equal to $-\\frac{b}{2a}$.',
+            createdAt: now - 80000000,
+            repliedAt: now - 40000000
+          }
+        ]
+      };
+    }
+
+    // ============================================================================
+    // 3. APPLICATION STATE
+    // ============================================================================
+    const state = {
+      db: null,
+      session: null, // { studentKey, name, classId }
+      route: '#login',
+      homeTab: 'notes', // notes | exams | results | mistakes | doubts
+      masterTab: 'classes', // classes | chapters | exams | results | students | notices | settings
+      masterUnlocked: false,
+      masterResultExamFilter: 'ALL',
+      masterStudentActiveOnly: false,
+      isSyncing: false,
+      initialLoading: false,
+      hasSyncedCloudOnce: !CLOUD_API_URL, // true in local demo mode; false until cloud GET succeeds
+      syncStatus: CLOUD_API_URL ? 'Cloud Ready' : 'Local Demo',
+      offlineQueue: [],
+      activeExam: null, // runtime exam state
+      examTimerInterval: null,
+      homeSyncInterval: null,
+      reviewResultId: null,
+      modalOpen: false,
+      paletteOpen: false,
+      notifSeenAt: Number(localStorage.getItem(STORAGE_KEYS.NOTIF_SEEN) || 0)
+    };
+
+    // ============================================================================
+    // 4. UTILITIES: ID, ESCAPING, FORMATTING, CLIPBOARD, TOAST, KATEX
+    // ============================================================================
+    const uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+    function esc(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function fmtDate(ts) {
+      if (!ts) return '—';
+      try {
+        return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch { return '—'; }
+    }
+
+    function fmtDuration(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function makeStudentKey(name, classId) {
+      return `${name.trim().toLowerCase().replace(/\s+/g, ' ')}::${classId}`;
+    }
+
+    function getClassName(classId) {
+      if (classId === 'ALL') return 'All Classes';
+      const c = (state.db.classes || []).find(x => x.id === classId);
+      return c ? c.name : 'Unknown Class';
+    }
+
+    function copyText(text, successMsg = 'Copied to clipboard!') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('Could not copy text.', 'error');
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const root = document.getElementById('toast-root');
+      const colors = {
+        info: 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900',
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-slate-950'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 transition-all duration-200 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${esc(message)}</span>`;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 220);
+      }, 3000);
+    }
+
+    function renderMath(container = document.getElementById('app')) {
+      if (!container || typeof window.renderMathInElement !== 'function') return;
+      try {
+        window.renderMathInElement(container, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+          ],
+          throwOnError: false
+        });
+      } catch (e) {
+        console.warn('KaTeX render warning:', e);
+      }
+    }
+
+    // ============================================================================
+    // 5. THEME MANAGEMENT
+    // ============================================================================
+    function initTheme() {
+      const saved = localStorage.getItem(STORAGE_KEYS.THEME);
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDark = saved ? saved === 'dark' : prefersDark;
+      document.documentElement.classList.toggle('dark', isDark);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+      render();
+    }
+
+    // ============================================================================
+    // 6. PERSISTENCE, CLOUD SYNC & OFFLINE QUEUE
+    // ============================================================================
+    function loadLocalDB() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.DB);
+        if (raw) {
+          state.db = JSON.parse(raw);
+        } else {
+          state.db = createDemoDB();
+          saveLocalDB();
+        }
+      } catch {
+        state.db = createDemoDB();
+        saveLocalDB();
+      }
+      // Ensure required arrays exist
+      state.db.settings = state.db.settings || { masterPin: '1234', leaderboardEnabled: true, portalName: 'EduMaster' };
+      state.db.classes = state.db.classes || [];
+      state.db.chapters = state.db.chapters || [];
+      state.db.exams = state.db.exams || [];
+      state.db.students = state.db.students || [];
+      state.db.results = state.db.results || [];
+      state.db.notices = state.db.notices || [];
+      state.db.doubts = state.db.doubts || [];
+
+      try {
+        state.session = JSON.parse(localStorage.getItem(STORAGE_KEYS.SESSION) || 'null');
+      } catch { state.session = null; }
+
+      try {
+        state.offlineQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.OFFLINE_QUEUE) || '[]');
+      } catch { state.offlineQueue = []; }
+    }
+
+    function saveLocalDB() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.DB, JSON.stringify(state.db));
+      } catch (e) {
+        console.error('LocalDB save error:', e);
+      }
+    }
+
+    function saveOfflineQueue() {
+      localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(state.offlineQueue));
+    }
+
+    /**
+     * Fetch latest cloud DB (GET). Safe for both Students & Master.
+     */
+    async function syncFromCloud(silent = true) {
+      if (!CLOUD_API_URL) {
+        state.syncStatus = 'Local Demo';
+        state.hasSyncedCloudOnce = true;
+        return true;
+      }
+      if (!navigator.onLine) {
+        state.syncStatus = 'Offline';
+        if (!silent) showToast('You are offline. Using cached data.', 'warning');
+        render();
+        return false;
+      }
+      state.isSyncing = true;
+      state.syncStatus = 'Syncing...';
+      if (!silent) render();
+
+      try {
+        const res = await fetch(`${CLOUD_API_URL}?t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data && typeof data === 'object' && Array.isArray(data.classes)) {
+          state.db = data;
+          state.hasSyncedCloudOnce = true;
+          saveLocalDB();
+          state.syncStatus = 'Synced';
+          if (!silent) showToast('Synced with cloud!', 'success');
+        } else {
+          state.syncStatus = 'Synced';
+          state.hasSyncedCloudOnce = true;
+        }
+        await flushOfflineQueue(true);
+      } catch (err) {
+        console.warn('Cloud sync failed:', err);
+        state.syncStatus = 'Sync Error';
+        if (!silent) showToast('Cloud sync failed. Check URL or network.', 'error');
+      } finally {
+        state.isSyncing = false;
+        state.initialLoading = false;
+        render();
+      }
+      return true;
+    }
+
+    /**
+     * Student-Safe Targeted Cloud POST Action.
+     * NEVER sends saveAll! Only studentLogin, studentPresence, addDoubt, addResult.
+     */
+    async function postStudentAction(action, payload) {
+      if (!CLOUD_API_URL) return true;
+      if (!navigator.onLine) return false;
+      try {
+        const res = await fetch(CLOUD_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, payload })
+        });
+        return res.ok;
+      } catch (e) {
+        console.warn(`Student action ${action} failed:`, e);
+        return false;
+      }
+    }
+
+    /**
+     * Master-Only Full Cloud Save (saveAll), guarded by hasSyncedCloudOnce.
+     */
+    async function masterSaveAll(toastMsg = 'Saved!') {
+      saveLocalDB();
+      if (!CLOUD_API_URL) {
+        showToast(toastMsg + ' (Local)', 'success');
+        render();
+        return true;
+      }
+      if (!state.hasSyncedCloudOnce) {
+        showToast('Sync with cloud first before saving to prevent overwriting!', 'warning');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Saved locally. Connect to internet to sync cloud.', 'warning');
+        render();
+        return false;
+      }
+      state.isSyncing = true;
+      state.syncStatus = 'Saving...';
+      render();
+      try {
+        const res = await fetch(CLOUD_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'saveAll', payload: state.db })
+        });
+        if (!res.ok) throw new Error('Save failed');
+        state.syncStatus = 'Synced';
+        showToast(toastMsg, 'success');
+        return true;
+      } catch (e) {
+        state.syncStatus = 'Save Error';
+        showToast('Cloud save failed. Data kept locally.', 'error');
+        return false;
+      } finally {
+        state.isSyncing = false;
+        render();
+      }
+    }
+
+    /**
+     * Offline Exam Submission Queue
+     */
+    async function flushOfflineQueue(silent = false) {
+      if (!state.offlineQueue.length || !CLOUD_API_URL || !navigator.onLine) return;
+      const remaining = [];
+      let uploaded = 0;
+      for (const item of state.offlineQueue) {
+        const ok = await postStudentAction('addResult', item);
+        if (ok) uploaded++;
+        else remaining.push(item);
+      }
+      state.offlineQueue = remaining;
+      saveOfflineQueue();
+      if (uploaded > 0 && !silent) {
+        showToast(`Uploaded ${uploaded} queued exam result(s)!`, 'success');
+      }
+      render();
+    }
+
+    // ============================================================================
+    // 7. MODALS & CUSTOM CONFIRMATION (NO alert() / confirm())
+    // ============================================================================
+    function openModal(title, bodyHtml, footerHtml = '', maxWidth = 'max-w-lg') {
+      const root = document.getElementById('modal-root');
+      state.modalOpen = true;
+      root.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4';
+      root.innerHTML = `
+        <div class="w-full ${maxWidth} max-h-[92vh] bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden safe-bottom">
+          <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <h3 class="font-bold text-base sm:text-lg truncate">${title}</h3>
+            <button onclick="closeModal()" class="p-2 -mr-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500" aria-label="Close">✕</button>
+          </div>
+          <div class="scroll-body p-5 space-y-4">${bodyHtml}</div>
+          ${footerHtml ? `<div class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0 bg-slate-50 dark:bg-slate-900/80">${footerHtml}</div>` : ''}
+        </div>
+      `;
+      root.onclick = (e) => { if (e.target === root) closeModal(); };
+      renderMath(root);
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      root.className = 'fixed inset-0 z-50 hidden';
+      root.innerHTML = '';
+      state.modalOpen = false;
+    }
+
+    function confirmDialog(title, message, onConfirm, confirmLabel = 'Confirm', danger = false) {
+      window.__pendingConfirm = () => { closeModal(); onConfirm(); };
+      openModal(
+        esc(title),
+        `<p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${esc(message)}</p>`,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-200 dark:bg-slate-800 hover:opacity-90">Cancel</button>
+         <button onclick="window.__pendingConfirm()" class="px-4 py-2 rounded-xl text-sm font-semibold text-white ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}">${esc(confirmLabel)}</button>`,
+        'max-w-sm'
+      );
+    }
+
+    // ============================================================================
+    // 8. ROUTING & ANDROID HARDWARE BACK BUTTON
+    // ============================================================================
+    function navigate(hash) {
+      if (window.location.hash !== hash) {
+        window.location.hash = hash;
+      } else {
+        handleRouteChange();
+      }
+    }
+
+    function handleRouteChange() {
+      const hash = window.location.hash || (state.session ? '#home' : '#login');
+      state.route = hash;
+
+      // Clear home auto-sync interval when leaving home
+      if (state.homeSyncInterval) {
+        clearInterval(state.homeSyncInterval);
+        state.homeSyncInterval = null;
+      }
+
+      if (hash === '#home' && state.session) {
+        state.homeSyncInterval = setInterval(() => {
+          syncFromCloud(true);
+          pingPresence();
+        }, 60000);
+        pingPresence();
+      }
+
+      if (hash.startsWith('#exam/')) {
+        const examId = hash.slice(6);
+        if (!state.activeExam || state.activeExam.examId !== examId) {
+          initExamSession(examId);
+        }
+      } else {
+        stopExamTimer();
+      }
+
+      render();
+    }
+
+    /**
+     * Exposed globally for Android WebView hardware Back button integration.
+     * Returns true if handled internally, false if app may exit.
+     */
+    window.handleAndroidBack = function () {
+      if (state.modalOpen) {
+        closeModal();
+        return true;
+      }
+      if (state.paletteOpen) {
+        state.paletteOpen = false;
+        render();
+        return true;
+      }
+      if (state.route.startsWith('#exam/') && state.activeExam) {
+        pauseAndExitExam();
+        return true;
+      }
+      if (state.route.startsWith('#note/') || state.route === '#results' || state.route === '#master') {
+        navigate(state.session ? '#home' : '#login');
+        return true;
+      }
+      return false;
+    };
+
+    // ============================================================================
+    // 9. STUDENT AUTH, PRESENCE & NOTIFICATIONS
+    // ============================================================================
+    function getCurrentStudentRecord() {
+      if (!state.session) return null;
+      return state.db.students.find(s => s.key === state.session.studentKey) || null;
+    }
+
+    function pingPresence() {
+      if (!state.session) return;
+      const rec = getCurrentStudentRecord();
+      if (rec) {
+        rec.lastActive = Date.now();
+        saveLocalDB();
+      }
+      postStudentAction('studentPresence', {
+        key: state.session.studentKey,
+        lastActive: Date.now()
+      });
+    }
+
+    async function handleStudentLogin(e) {
+      e.preventDefault();
+      const name = document.getElementById('login-name').value.trim();
+      const classId = document.getElementById('login-class').value;
+      const pin = document.getElementById('login-pin').value.trim();
+
+      if (!name || !classId) return showToast('Please enter your full name and select a class.', 'error');
+      if (!/^\d{4}$/.test(pin)) return showToast('PIN must be exactly 4 digits.', 'error');
+
+      const key = makeStudentKey(name, classId);
+      let student = state.db.students.find(s => s.key === key);
+      const now = Date.now();
+
+      if (student) {
+        if (student.expelled) {
+          state.session = { studentKey: key, name: student.name, classId };
+          localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(state.session));
+          navigate('#home');
+          return;
+        }
+        if (student.pin && student.pin !== pin) {
+          return showToast('Incorrect 4-digit PIN. Contact Master to reset PIN.', 'error');
+        }
+        if (!student.pin) student.pin = pin; // PIN was reset by Master
+        student.lastLogin = now;
+        student.lastActive = now;
+        student.totalLogins = (student.totalLogins || 0) + 1;
+        student.loginHistory = [...(student.loginHistory || []), now].slice(-50);
+      } else {
+        student = {
+          key,
+          name,
+          classId,
+          pin,
+          firstLogin: now,
+          lastLogin: now,
+          lastActive: now,
+          totalLogins: 1,
+          loginHistory: [now],
+          expelled: false,
+          expelReason: ''
+        };
+        state.db.students.push(student);
+      }
+
+      saveLocalDB();
+      state.session = { studentKey: key, name: student.name, classId };
+      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(state.session));
+
+      // Student-safe targeted POST
+      postStudentAction('studentLogin', student);
+      showToast(`Welcome, ${student.name}!`, 'success');
+      navigate('#home');
+    }
+
+    function logoutStudent() {
+      confirmDialog('Sign Out', 'Are you sure you want to sign out of your student account?', () => {
+        state.session = null;
+        localStorage.removeItem(STORAGE_KEYS.SESSION);
+        navigate('#login');
+      }, 'Sign Out');
+    }
+
+    function getStudentNotifications() {
+      if (!state.session) return [];
+      const cid = state.session.classId;
+      const skey = state.session.studentKey;
+      const list = [];
+
+      state.db.notices.filter(n => n.classId === 'ALL' || n.classId === cid).forEach(n => {
+        list.push({ type: 'Notice', title: n.title, body: n.body, ts: n.createdAt || 0 });
+      });
+      state.db.doubts.filter(d => d.studentKey === skey && d.reply).forEach(d => {
+        list.push({ type: 'Doubt Reply', title: 'Teacher replied to your doubt', body: d.reply, ts: d.repliedAt || d.createdAt || 0 });
+      });
+      state.db.chapters.filter(c => c.classId === cid).forEach(c => {
+        list.push({ type: 'Study Note', title: `New Chapter: ${c.title}`, body: c.subject || '', ts: c.createdAt || 0 });
+      });
+      state.db.exams.filter(ex => ex.classId === cid).forEach(ex => {
+        list.push({ type: 'MCQ Exam', title: `Exam: ${ex.title}`, body: `${ex.questions.length} Qs • ${ex.durationMin} min`, ts: ex.createdAt || 0 });
+        if ((ex.retakeGrants || []).includes(skey)) {
+          list.push({ type: 'Retake Granted', title: `Retake unlocked: ${ex.title}`, body: 'You can retake this exam now.', ts: Date.now() - 1000 });
+        }
+      });
+
+      return list.sort((a, b) => b.ts - a.ts).slice(0, 25);
+    }
+
+    function openNotificationsModal() {
+      const items = getStudentNotifications();
+      state.notifSeenAt = Date.now();
+      localStorage.setItem(STORAGE_KEYS.NOTIF_SEEN, String(state.notifSeenAt));
+      render();
+
+      const html = items.length ? items.map(it => `
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">${esc(it.type)}</span>
+            <span class="text-xs text-slate-500">${fmtDate(it.ts)}</span>
+          </div>
+          <div class="font-semibold text-sm">${esc(it.title)}</div>
+          ${it.body ? `<div class="text-xs text-slate-600 dark:text-slate-300 mt-1">${esc(it.body)}</div>` : ''}
+        </div>
+      `).join('') : `<p class="text-sm text-slate-500 text-center py-6">No notifications yet.</p>`;
+
+      openModal('🔔 Notifications', html);
+    }
+
+    // ============================================================================
+    // 10. SECURE MCQ EXAM RUNNER LOGIC
+    // ============================================================================
+    function getExamScheduleStatus(exam) {
+      if (!exam.scheduleEnabled) return { open: true, label: 'Open Anytime', badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' };
+      const now = Date.now();
+      const start = exam.startTime ? new Date(exam.startTime).getTime() : 0;
+      const end = exam.endTime ? new Date(exam.endTime).getTime() : Infinity;
+      if (now < start) return { open: false, label: `Starts ${fmtDate(start)}`, badge: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' };
+      if (now > end) return { open: false, label: 'Window Closed', badge: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' };
+      return { open: true, label: `Live until ${fmtDate(end)}`, badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' };
+    }
+
+    function hasStudentTakenExam(examId) {
+      if (!state.session) return false;
+      return state.db.results.some(r => r.examId === examId && r.studentKey === state.session.studentKey);
+    }
+
+    function canStudentStartExam(exam) {
+      if (!state.session) return false;
+      const cls = state.db.classes.find(c => c.id === state.session.classId);
+      if (cls && cls.mcqEnabled === false) return false;
+      if (!getExamScheduleStatus(exam).open) return false;
+      const taken = hasStudentTakenExam(exam.id);
+      const granted = (exam.retakeGrants || []).includes(state.session.studentKey);
+      return !taken || granted;
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function initExamSession(examId) {
+      const exam = state.db.exams.find(e => e.id === examId);
+      if (!exam || !state.session) {
+        navigate('#home');
+        return;
+      }
+
+      // Check for paused exam in localStorage
+      try {
+        const paused = JSON.parse(localStorage.getItem(STORAGE_KEYS.PAUSED_EXAM) || 'null');
+        if (paused && paused.examId === examId && paused.studentKey === state.session.studentKey) {
+          state.activeExam = paused;
+          localStorage.removeItem(STORAGE_KEYS.PAUSED_EXAM);
+          startExamTimer();
+          return;
+        }
+      } catch {}
+
+      if (!canStudentStartExam(exam)) {
+        showToast('This exam is locked or outside its schedule window.', 'warning');
+        navigate('#home');
+        return;
+      }
+
+      // Build question set with optional shuffling
+      let qs = exam.questions.map(q => {
+        const indexedOpts = q.options.map((text, idx) => ({ text, origIdx: idx }));
+        const finalOpts = exam.shuffleOptions ? shuffleArray(indexedOpts) : indexedOpts;
+        const newCorrectIdx = finalOpts.findIndex(o => o.origIdx === q.correctIndex);
+        return {
+          id: q.id,
+          text: q.text,
+          options: finalOpts.map(o => o.text),
+          correctIndex: newCorrectIdx,
+          explanation: q.explanation || ''
+        };
+      });
+      if (exam.shuffleQuestions) qs = shuffleArray(qs);
+
+      state.activeExam = {
+        examId: exam.id,
+        studentKey: state.session.studentKey,
+        title: exam.title,
+        subject: exam.subject || '',
+        posMark: Number(exam.posMark ?? 1),
+        negMark: Number(exam.negMark ?? 0),
+        tabSwitchLimit: Number(exam.tabSwitchLimit ?? 3),
+        questions: qs,
+        answers: {}, // { [qIndex]: optionIndex }
+        flagged: {}, // { [qIndex]: true }
+        currentIndex: 0,
+        remainingSec: Math.max(60, Number(exam.durationMin || 10) * 60),
+        totalSec: Math.max(60, Number(exam.durationMin || 10) * 60),
+        tabSwitches: 0,
+        startedAt: Date.now()
+      };
+      startExamTimer();
+    }
+
+    function startExamTimer() {
+      stopExamTimer();
+      state.examTimerInterval = setInterval(() => {
+        if (!state.activeExam) return stopExamTimer();
+        state.activeExam.remainingSec--;
+        const timerEl = document.getElementById('exam-timer-display');
+        if (timerEl) {
+          timerEl.textContent = fmtDuration(state.activeExam.remainingSec);
+          if (state.activeExam.remainingSec <= 60) {
+            timerEl.className = 'font-mono font-bold text-sm px-2.5 py-1 rounded-lg bg-rose-600 text-white animate-pulse';
+          }
+        }
+        if (state.activeExam.remainingSec <= 0) {
+          submitActiveExam('Time expired! Auto-submitted.');
+        }
+      }, 1000);
+    }
+
+    function stopExamTimer() {
+      if (state.examTimerInterval) {
+        clearInterval(state.examTimerInterval);
+        state.examTimerInterval = null;
+      }
+    }
+
+    function pauseAndExitExam() {
+      if (!state.activeExam) return navigate('#home');
+      stopExamTimer();
+      localStorage.setItem(STORAGE_KEYS.PAUSED_EXAM, JSON.stringify(state.activeExam));
+      state.activeExam = null;
+      state.paletteOpen = false;
+      showToast('Exam paused & saved. Resume anytime from Home.', 'info');
+      navigate('#home');
+    }
+
+    function selectExamOption(optIdx) {
+      if (!state.activeExam) return;
+      state.activeExam.answers[state.activeExam.currentIndex] = optIdx;
+      render();
+    }
+
+    function clearExamSelection() {
+      if (!state.activeExam) return;
+      delete state.activeExam.answers[state.activeExam.currentIndex];
+      render();
+    }
+
+    function toggleFlagQuestion() {
+      if (!state.activeExam) return;
+      const idx = state.activeExam.currentIndex;
+      if (state.activeExam.flagged[idx]) delete state.activeExam.flagged[idx];
+      else state.activeExam.flagged[idx] = true;
+      render();
+    }
+
+    function goExamQuestion(idx) {
+      if (!state.activeExam) return;
+      if (idx < 0 || idx >= state.activeExam.questions.length) return;
+      state.activeExam.currentIndex = idx;
+      state.paletteOpen = false;
+      render();
+    }
+
+    function confirmSubmitExam() {
+      if (!state.activeExam) return;
+      const total = state.activeExam.questions.length;
+      const answered = Object.keys(state.activeExam.answers).length;
+      confirmDialog(
+        'Submit Exam?',
+        `You have answered ${answered} of ${total} questions. Once submitted, this exam will be locked until the Master grants a retake.`,
+        () => submitActiveExam(),
+        'Submit Now'
+      );
+    }
+
+    async function submitActiveExam(reasonMsg = null) {
+      if (!state.activeExam || !state.session) return;
+      stopExamTimer();
+      const ex = state.activeExam;
+      let correct = 0, wrong = 0, skipped = 0;
+
+      const detailedAnswers = ex.questions.map((q, idx) => {
+        const sel = ex.answers[idx];
+        if (sel === undefined) {
+          skipped++;
+        } else if (sel === q.correctIndex) {
+          correct++;
+        } else {
+          wrong++;
+        }
+        return {
+          questionId: q.id,
+          text: q.text,
+          options: q.options,
+          selectedIndex: sel === undefined ? -1 : sel,
+          correctIndex: q.correctIndex,
+          explanation: q.explanation || ''
+        };
+      });
+
+      const score = Number((correct * ex.posMark - wrong * ex.negMark).toFixed(2));
+      const maxScore = Number((ex.questions.length * ex.posMark).toFixed(2));
+      const percentage = maxScore > 0 ? Number(((score / maxScore) * 100).toFixed(1)) : 0;
+      const attempted = correct + wrong;
+      const accuracy = attempted > 0 ? Number(((correct / attempted) * 100).toFixed(1)) : 0;
+
+      const resultObj = {
+        id: uid('res'),
+        examId: ex.examId,
+        examTitle: ex.title,
+        subject: ex.subject,
+        classId: state.session.classId,
+        studentKey: state.session.studentKey,
+        studentName: state.session.name,
+        score,
+        maxScore,
+        percentage,
+        accuracy,
+        correct,
+        wrong,
+        skipped,
+        tabSwitches: ex.tabSwitches,
+        timeTakenSec: Math.max(1, ex.totalSec - ex.remainingSec),
+        submittedAt: Date.now(),
+        answers: detailedAnswers
+      };
+
+      // Save locally & revoke any retake grant
+      state.db.results.unshift(resultObj);
+      const examRef = state.db.exams.find(e => e.id === ex.examId);
+      if (examRef && Array.isArray(examRef.retakeGrants)) {
+        examRef.retakeGrants = examRef.retakeGrants.filter(k => k !== state.session.studentKey);
+      }
+      saveLocalDB();
+      localStorage.removeItem(STORAGE_KEYS.PAUSED_EXAM);
+
+      // Cloud upload or offline queue
+      if (CLOUD_API_URL) {
+        const uploaded = await postStudentAction('addResult', resultObj);
+        if (!uploaded) {
+          state.offlineQueue.push(resultObj);
+          saveOfflineQueue();
+          showToast('Offline! Result queued and will auto-upload when online.', 'warning');
+        }
+      }
+
+      state.activeExam = null;
+      state.paletteOpen = false;
+      state.reviewResultId = resultObj.id;
+      if (reasonMsg) showToast(reasonMsg, 'warning');
+      else showToast('Exam submitted successfully!', 'success');
+      navigate('#results');
+    }
+
+    // Tab-switch / App-switch detection during active exam
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && state.activeExam && state.route.startsWith('#exam/')) {
+        state.activeExam.tabSwitches++;
+        if (state.activeExam.tabSwitches >= state.activeExam.tabSwitchLimit) {
+          submitActiveExam(`Auto-submitted: Tab/App switch limit (${state.activeExam.tabSwitchLimit}) reached.`);
+        } else {
+          showToast(`Warning: Tab switch detected (${state.activeExam.tabSwitches}/${state.activeExam.tabSwitchLimit})!`, 'warning');
+        }
+      } else if (document.visibilityState === 'visible') {
+        if (state.route === '#home') syncFromCloud(true);
+      }
+    });
+
+    window.addEventListener('online', () => {
+      showToast('Back online! Syncing...', 'info');
+      flushOfflineQueue(false);
+      syncFromCloud(true);
+    });
+
+    // ============================================================================
+    // 11. SWIPE GESTURES FOR EXAM CARD
+    // ============================================================================
+    let touchStartX = 0, touchStartY = 0;
+    function attachExamSwipe() {
+      const card = document.getElementById('exam-question-card');
+      if (!card) return;
+      card.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].screenX;
+        touchStartY = e.changedTouches[0].screenY;
+      }, { passive: true });
+      card.addEventListener('touchend', (e) => {
+        const dx = e.changedTouches[0].screenX - touchStartX;
+        const dy = e.changedTouches[0].screenY - touchStartY;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0) goExamQuestion(state.activeExam.currentIndex + 1);
+          else goExamQuestion(state.activeExam.currentIndex - 1);
+        }
+      }, { passive: true });
+    }
+
+    // ============================================================================
+    // 12. RENDERERS — LOGIN, EXPELLED, HOME, NOTE, EXAM, RESULTS, MASTER
+    // ============================================================================
+    function render() {
+      const app = document.getElementById('app');
+      if (!app) return;
+
+      if (state.route === '#master') {
+        app.innerHTML = state.masterUnlocked ? renderMasterPanel() : renderMasterPinScreen();
+      } else if (!state.session || state.route === '#login') {
+        app.innerHTML = renderLoginScreen();
+      } else {
+        const studentRec = getCurrentStudentRecord();
+        if (studentRec && studentRec.expelled) {
+          app.innerHTML = renderExpelledScreen(studentRec);
+        } else if (state.route.startsWith('#note/')) {
+          app.innerHTML = renderNoteReader(state.route.slice(6));
+        } else if (state.route.startsWith('#exam/') && state.activeExam) {
+          app.innerHTML = renderExamRunner();
+          attachExamSwipe();
+        } else if (state.route === '#results') {
+          app.innerHTML = renderResultReviewScreen();
+        } else {
+          app.innerHTML = renderStudentHome();
+        }
+      }
+
+      renderMath(app);
+    }
+
+    // --- LOGIN SCREEN ---
+    function renderLoginScreen() {
+      const classOptions = state.db.classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+      return `
+        <div class="scroll-body safe-top safe-bottom flex items-center justify-center p-4 bg-gradient-to-br from-indigo-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/30">
+          <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8">
+            <div class="flex items-center justify-between mb-6">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-xl shadow-md shadow-indigo-500/30">E</div>
+                <div>
+                  <h1 class="text-xl font-extrabold tracking-tight">${esc(state.db.settings.portalName || 'EduMaster')}</h1>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Academic & MCQ Exam Portal</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="toggleTheme()" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm" title="Toggle Theme">🌓</button>
+                <button onclick="navigate('#master')" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/40">Master</button>
+              </div>
+            </div>
+
+            <form onsubmit="handleStudentLogin(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Full Name</label>
+                <input id="login-name" type="text" required placeholder="e.g. Aarav Sharma" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Class</label>
+                <select id="login-class" required class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium">
+                  ${classOptions || '<option value="">No classes available</option>'}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Personal 4-Digit PIN</label>
+                <input id="login-pin" type="password" inputmode="numeric" maxlength="4" pattern="\\d{4}" required placeholder="••••" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-center font-mono text-lg tracking-[0.5em]" />
+                <p class="text-[11px] text-slate-500 mt-1.5">First time? Any 4-digit PIN you enter becomes your personal PIN.</p>
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition active:scale-[0.99]">
+                Sign In to Portal →
+              </button>
+            </form>
+
+            <div class="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+              <span>Demo: Aarav Sharma (PIN 1111)</span>
+              <span class="font-mono">${esc(state.syncStatus)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- EXPELLED LOCK SCREEN ---
+    function renderExpelledScreen(student) {
+      return `
+        <div class="scroll-body safe-top safe-bottom flex items-center justify-center p-6 bg-rose-50 dark:bg-slate-950">
+          <div class="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl p-8 text-center shadow-xl border border-rose-200 dark:border-rose-900/50">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-rose-100 dark:bg-rose-900/40 text-rose-600 flex items-center justify-center text-3xl">🚫</div>
+            <h1 class="text-2xl font-extrabold text-rose-600">Access Revoked</h1>
+            <p class="text-sm text-slate-600 dark:text-slate-300 mt-2">
+              Your account (<strong>${esc(student.name)}</strong>) has been suspended by the portal administrator.
+            </p>
+            ${student.expelReason ? `<div class="mt-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-xs text-rose-700 dark:text-rose-300 font-medium">Reason: ${esc(student.expelReason)}</div>` : ''}
+            <button onclick="logoutStudent()" class="mt-6 w-full py-3 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-sm">Back to Sign In</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- STUDENT HOME SCREEN ---
+    function renderStudentHome() {
+      const cid = state.session.classId;
+      const skey = state.session.studentKey;
+      const notifs = getStudentNotifications();
+      const unreadCount = notifs.filter(n => n.ts > state.notifSeenAt).length;
+      const notices = state.db.notices.filter(n => n.classId === 'ALL' || n.classId === cid);
+      let pausedExam = null;
+      try {
+        const p = JSON.parse(localStorage.getItem(STORAGE_KEYS.PAUSED_EXAM) || 'null');
+        if (p && p.studentKey === skey) pausedExam = p;
+      } catch {}
+
+      const tabs = [
+        { id: 'notes', label: '📚 Study Notes' },
+        { id: 'exams', label: '📝 MCQ Exams' },
+        { id: 'results', label: '📊 My Results' },
+        { id: 'mistakes', label: '🧠 Mistakes' },
+        { id: 'doubts', label: '💬 Ask Doubt' }
+      ];
+
+      let tabBody = '';
+      if (state.initialLoading) {
+        tabBody = `<div class="space-y-3">${[1,2,3].map(() => `<div class="h-24 rounded-2xl skeleton"></div>`).join('')}</div>`;
+      } else if (state.homeTab === 'notes') {
+        tabBody = renderHomeNotesTab(cid);
+      } else if (state.homeTab === 'exams') {
+        tabBody = renderHomeExamsTab(cid);
+      } else if (state.homeTab === 'results') {
+        tabBody = renderHomeResultsTab(skey);
+      } else if (state.homeTab === 'mistakes') {
+        tabBody = renderHomeMistakesTab(skey);
+      } else {
+        tabBody = renderHomeDoubtsTab(cid, skey);
+      }
+
+      return `
+        <!-- Fixed Header -->
+        <header class="safe-top shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-5 py-3">
+          <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-sm sm:text-base truncate">${esc(state.session.name)}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 truncate max-w-[130px]">${esc(getClassName(cid))}</span>
+              </div>
+              <div class="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full ${state.syncStatus.includes('Error') || state.syncStatus === 'Offline' ? 'bg-rose-500' : 'bg-emerald-500'}"></span>${esc(state.syncStatus)}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="syncFromCloud(false)" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700" title="Sync Now">${state.isSyncing ? '⏳' : '🔄'}</button>
+              <button onclick="openNotificationsModal()" class="relative p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold" title="Notifications">
+                🔔
+                ${unreadCount > 0 ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">${unreadCount}</span>` : ''}
+              </button>
+              <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs" title="Dark Mode">🌓</button>
+              <button onclick="navigate('#master')" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Master</button>
+              <button onclick="logoutStudent()" class="px-2.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-bold">Exit</button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Scrollable Body -->
+        <main class="scroll-body safe-bottom">
+          <div class="max-w-5xl mx-auto p-4 space-y-4">
+
+            <!-- Offline Queue Banner -->
+            ${state.offlineQueue.length > 0 ? `
+              <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-center justify-between gap-3">
+                <div class="text-xs sm:text-sm font-medium text-amber-900 dark:text-amber-200">
+                  ⚠️ <strong>${state.offlineQueue.length}</strong> exam submission(s) waiting to upload.
+                </div>
+                <button onclick="flushOfflineQueue(false)" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs shrink-0">Upload Now</button>
+              </div>
+            ` : ''}
+
+            <!-- Resume Paused Exam Banner -->
+            ${pausedExam ? `
+              <div class="p-3.5 rounded-2xl bg-indigo-600 text-white flex items-center justify-between gap-3 shadow-md">
+                <div class="min-w-0">
+                  <div class="text-xs uppercase font-bold opacity-80">Paused Exam</div>
+                  <div class="font-bold text-sm truncate">${esc(pausedExam.title)} • ${fmtDuration(pausedExam.remainingSec)} left</div>
+                </div>
+                <button onclick="navigate('#exam/${esc(pausedExam.examId)}')" class="px-3.5 py-2 rounded-xl bg-white text-indigo-700 font-bold text-xs shrink-0">Resume →</button>
+              </div>
+            ` : ''}
+
+            <!-- Pinned Notice Board -->
+            ${notices.length > 0 ? `
+              <div class="p-4 rounded-2xl bg-gradient-to-r from-indigo-50 to-sky-50 dark:from-indigo-950/40 dark:to-sky-950/30 border border-indigo-200/70 dark:border-indigo-800/60">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">📌 Notice Board</div>
+                <div class="font-bold text-sm">${esc(notices[0].title)}</div>
+                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">${esc(notices[0].body)}</p>
+              </div>
+            ` : ''}
+
+            <!-- Home Tabs -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              ${tabs.map(t => `
+                <button onclick="state.homeTab='${t.id}'; render();" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition ${state.homeTab === t.id ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'}">
+                  ${t.label}
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- Tab Content -->
+            ${tabBody}
+          </div>
+        </main>
+      `;
+    }
+
+    function renderHomeNotesTab(cid) {
+      const chapters = state.db.chapters
+        .filter(c => c.classId === cid)
+        .sort((a, b) => (a.order || 0) - (b.order || 0));
+
+      if (!chapters.length) {
+        return `<div class="p-8 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-500">No study notes uploaded for your class yet.</div>`;
+      }
+
+      return `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${chapters.map((ch, i) => `
+          <div onclick="navigate('#note/${esc(ch.id)}')" class="cursor-pointer p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 transition shadow-xs flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Chapter ${i + 1}</span>
+                ${ch.subject ? `<span class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">${esc(ch.subject)}</span>` : ''}
+              </div>
+              <h3 class="font-bold text-base">${esc(ch.title)}</h3>
+            </div>
+            <div class="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <span>${fmtDate(ch.createdAt)}</span>
+              <span class="font-bold text-indigo-600 dark:text-indigo-400">Read Notes →</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>`;
+    }
+
+    function renderHomeExamsTab(cid) {
+      const cls = state.db.classes.find(c => c.id === cid);
+      if (cls && cls.mcqEnabled === false) {
+        return `<div class="p-8 text-center rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-sm font-medium text-amber-800 dark:text-amber-200">🔒 MCQ Exams are currently locked for your class by the administrator.</div>`;
+      }
+
+      const exams = state.db.exams.filter(e => e.classId === cid);
+      if (!exams.length) {
+        return `<div class="p-8 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-500">No MCQ exams available for your class yet.</div>`;
+      }
+
+      return `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${exams.map(ex => {
+          const sched = getExamScheduleStatus(ex);
+          const taken = hasStudentTakenExam(ex.id);
+          const granted = (ex.retakeGrants || []).includes(state.session.studentKey);
+          const canStart = sched.open && (!taken || granted);
+          const btnLabel = !sched.open ? 'Unavailable' : (taken ? (granted ? 'Retake Exam →' : 'Submitted (Locked)') : 'Start Exam →');
+          return `
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${sched.badge}">${esc(sched.label)}</span>
+                  <span class="text-[11px] font-mono font-bold text-slate-500">+${ex.posMark} / -${ex.negMark}</span>
+                </div>
+                <h3 class="font-bold text-base">${esc(ex.title)}</h3>
+                <p class="text-xs text-slate-500 mt-1">${ex.questions.length} Questions • ${ex.durationMin} min • ${esc(ex.subject || 'General')}</p>
+              </div>
+              <div class="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                ${state.db.settings.leaderboardEnabled ? `<button onclick="openLeaderboardModal('${esc(ex.id)}')" class="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-xs font-bold">🏆 Ranks</button>` : ''}
+                <button ${canStart ? `onclick="navigate('#exam/${esc(ex.id)}')"` : 'disabled'} class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition ${canStart ? 'bg-indigo-600 hover:bg-indigo-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'}">
+                  ${btnLabel}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>`;
+    }
+
+    function openLeaderboardModal(examId) {
+      const exam = state.db.exams.find(e => e.id === examId);
+      const rows = state.db.results
+        .filter(r => r.examId === examId)
+        .sort((a, b) => b.score - a.score || a.timeTakenSec - b.timeTakenSec);
+
+      const html = rows.length ? `
+        <div class="space-y-2">
+          ${rows.map((r, i) => `
+            <div class="p-3 rounded-xl flex items-center justify-between gap-3 ${r.studentKey === state.session?.studentKey ? 'bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-300 dark:border-indigo-700' : 'bg-slate-50 dark:bg-slate-800/60'}">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-7 h-7 rounded-full flex items-center justify-center font-extrabold text-xs ${i === 0 ? 'bg-amber-400 text-slate-950' : i === 1 ? 'bg-slate-300 text-slate-900' : i === 2 ? 'bg-amber-700 text-white' : 'bg-slate-200 dark:bg-slate-700'}">${i + 1}</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm truncate">${esc(r.studentName)}</div>
+                  <div class="text-[11px] text-slate-500">Accuracy ${r.accuracy}% • ${fmtDuration(r.timeTakenSec)}</div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-mono font-extrabold text-sm text-indigo-600 dark:text-indigo-400">${r.score}/${r.maxScore}</div>
+                <div class="text-[11px] text-slate-500">${r.percentage}%</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : `<p class="text-sm text-slate-500 text-center py-6">No submissions yet for this exam.</p>`;
+
+      openModal(`🏆 Leaderboard — ${esc(exam ? exam.title : '')}`, html);
+    }
+
+    function renderHomeResultsTab(skey) {
+      const myRes = state.db.results.filter(r => r.studentKey === skey).sort((a, b) => b.submittedAt - a.submittedAt);
+      const count = myRes.length;
+      const avgPct = count ? (myRes.reduce((s, r) => s + r.percentage, 0) / count).toFixed(1) : '0.0';
+      const avgAcc = count ? (myRes.reduce((s, r) => s + r.accuracy, 0) / count).toFixed(1) : '0.0';
+
+      // Best Subject
+      const subMap = {};
+      myRes.forEach(r => {
+        const sub = r.subject || 'General';
+        subMap[sub] = subMap[sub] || { sum: 0, n: 0 };
+        subMap[sub].sum += r.percentage;
+        subMap[sub].n++;
+      });
+      let bestSub = '—', bestAvg = -1;
+      Object.entries(subMap).forEach(([k, v]) => {
+        if (v.sum / v.n > bestAvg) { bestAvg = v.sum / v.n; bestSub = k; }
+      });
+
+      return `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div class="text-[11px] font-bold text-slate-500 uppercase">Exams Taken</div>
+            <div class="text-xl font-extrabold mt-1">${count}</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div class="text-[11px] font-bold text-slate-500 uppercase">Avg Score</div>
+            <div class="text-xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">${avgPct}%</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div class="text-[11px] font-bold text-slate-500 uppercase">Avg Accuracy</div>
+            <div class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">${avgAcc}%</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div class="text-[11px] font-bold text-slate-500 uppercase">Best Subject</div>
+            <div class="text-sm font-extrabold truncate mt-2">${esc(bestSub)}</div>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          ${myRes.length ? myRes.map(r => `
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-bold text-sm sm:text-base truncate">${esc(r.examTitle)}</div>
+                <div class="text-xs text-slate-500 mt-0.5">${fmtDate(r.submittedAt)} • ✅ ${r.correct} ❌ ${r.wrong} ⏭️ ${r.skipped}</div>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <div class="text-right">
+                  <div class="font-mono font-extrabold text-sm text-indigo-600 dark:text-indigo-400">${r.score}/${r.maxScore}</div>
+                  <div class="text-[11px] text-slate-500">${r.percentage}%</div>
+                </div>
+                <button onclick="state.reviewResultId='${esc(r.id)}'; navigate('#results');" class="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 text-xs font-bold">Review</button>
+              </div>
+            </div>
+          `).join('') : `<div class="p-8 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-500">You haven't taken any exams yet.</div>`}
+        </div>
+      `;
+    }
+
+    function renderHomeMistakesTab(skey) {
+      const myRes = state.db.results.filter(r => r.studentKey === skey);
+      const mistakes = [];
+      myRes.forEach(r => {
+        (r.answers || []).forEach(a => {
+          if (a.selectedIndex !== -1 && a.selectedIndex !== a.correctIndex) {
+            mistakes.push({ examTitle: r.examTitle, ...a });
+          }
+        });
+      });
+
+      if (!mistakes.length) {
+        return `<div class="p-8 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-500">🎉 No mistakes recorded yet! Great job!</div>`;
+      }
+
+      return `<div class="space-y-3">
+        ${mistakes.map((m, i) => `
+          <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div class="text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase">Mistake #${i + 1} • ${esc(m.examTitle)}</div>
+            <div class="font-semibold text-sm">${m.text}</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900">
+                <strong>Your Answer:</strong> ${m.options[m.selectedIndex] || '—'}
+              </div>
+              <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
+                <strong>Correct Answer:</strong> ${m.options[m.correctIndex] || '—'}
+              </div>
+            </div>
+            ${m.explanation ? `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300"><strong>Explanation:</strong> ${m.explanation}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>`;
+    }
+
+    function renderHomeDoubtsTab(cid, skey) {
+      const myDoubts = state.db.doubts.filter(d => d.studentKey === skey).sort((a, b) => b.createdAt - a.createdAt);
+      return `
+        <form onsubmit="submitStudentDoubt(event)" class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div class="font-bold text-sm">Ask a Teacher</div>
+          <textarea id="doubt-input" rows="3" required placeholder="Type your question or doubt here... (You can use $math$ formulas)" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Submit Doubt</button>
+        </form>
+
+        <div class="space-y-2.5">
+          ${myDoubts.length ? myDoubts.map(d => `
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div class="flex items-center justify-between text-[11px] text-slate-500">
+                <span>Asked ${fmtDate(d.createdAt)}</span>
+                <span class="font-bold ${d.reply ? 'text-emerald-600' : 'text-amber-600'}">${d.reply ? 'Replied' : 'Pending'}</span>
+              </div>
+              <div class="text-sm font-medium">${esc(d.question)}</div>
+              ${d.reply ? `<div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-900"><strong>Teacher:</strong> ${esc(d.reply)}</div>` : ''}
+            </div>
+          `).join('') : `<div class="p-6 text-center text-xs text-slate-500">No doubts asked yet.</div>`}
+        </div>
+      `;
+    }
+
+    async function submitStudentDoubt(e) {
+      e.preventDefault();
+      const q = document.getElementById('doubt-input').value.trim();
+      if (!q || !state.session) return;
+      const doubt = {
+        id: uid('dbt'),
+        classId: state.session.classId,
+        studentKey: state.session.studentKey,
+        studentName: state.session.name,
+        question: q,
+        reply: '',
+        createdAt: Date.now(),
+        repliedAt: 0
+      };
+      state.db.doubts.unshift(doubt);
+      saveLocalDB();
+      postStudentAction('addDoubt', doubt);
+      showToast('Doubt submitted to teachers!', 'success');
+      render();
+    }
+
+    // --- FULL-SCREEN NOTE READER (#note/{id}) ---
+    function renderNoteReader(noteId) {
+      const ch = state.db.chapters.find(c => c.id === noteId);
+      if (!ch) return `<div class="p-8 text-center"><p>Note not found.</p><button onclick="navigate('#home')" class="mt-4 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold">Back Home</button></div>`;
+      const bodyHtml = ch.format === 'html' ? ch.content : `<pre class="whitespace-pre-wrap font-sans text-sm leading-relaxed">${esc(ch.content)}</pre>`;
+      return `
+        <header class="safe-top shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
+          <button onclick="navigate('#home')" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">← Back</button>
+          <div class="min-w-0 text-center flex-1">
+            <div class="font-bold text-sm truncate">${esc(ch.title)}</div>
+            <div class="text-[11px] text-slate-500">${esc(ch.subject || getClassName(ch.classId))}</div>
+          </div>
+          <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">🌓</button>
+        </header>
+        <main class="scroll-body safe-bottom p-4 sm:p-6">
+          <article class="max-w-3xl mx-auto bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-8 border border-slate-200 dark:border-slate-800 note-prose">
+            ${bodyHtml}
+          </article>
+        </main>
+      `;
+    }
+
+    // --- SECURE MCQ EXAM RUNNER (#exam/{id}) ---
+    function renderExamRunner() {
+      const ex = state.activeExam;
+      const q = ex.questions[ex.currentIndex];
+      const total = ex.questions.length;
+      const answeredCount = Object.keys(ex.answers).length;
+      const selected = ex.answers[ex.currentIndex];
+      const isFlagged = !!ex.flagged[ex.currentIndex];
+      const isLast = ex.currentIndex === total - 1;
+
+      return `
+        <!-- Fixed Exam Top Header -->
+        <header class="safe-top shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+          <button onclick="pauseAndExitExam()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">⏸ Pause</button>
+          <div class="flex flex-col items-center min-w-0">
+            <div id="exam-timer-display" class="font-mono font-bold text-sm px-2.5 py-1 rounded-lg ${ex.remainingSec <= 60 ? 'bg-rose-600 text-white animate-pulse' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'}">${fmtDuration(ex.remainingSec)}</div>
+            <div class="text-[10px] text-slate-500 truncate max-w-[140px]">${esc(state.session.name)}</div>
+          </div>
+          <button onclick="confirmSubmitExam()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Submit</button>
+        </header>
+
+        <!-- Scrollable Question Card -->
+        <main id="exam-question-card" class="scroll-body p-4 sm:p-6">
+          <div class="max-w-3xl mx-auto space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Question ${ex.currentIndex + 1} of ${total}</span>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-mono text-slate-500">+${ex.posMark} / -${ex.negMark}</span>
+                <button onclick="toggleFlagQuestion()" class="px-2.5 py-1 rounded-lg text-xs font-bold ${isFlagged ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${isFlagged ? '🚩 Flagged' : '🏳 Flag'}</button>
+              </div>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs text-base font-semibold leading-relaxed">
+              ${q.text}
+            </div>
+
+            <div class="space-y-2.5">
+              ${q.options.map((opt, idx) => {
+                const active = selected === idx;
+                const letter = String.fromCharCode(65 + idx);
+                return `
+                  <button onclick="selectExamOption(${idx})" class="w-full text-left p-4 rounded-2xl border-2 transition flex items-start gap-3 ${active ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
+                    <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center font-bold text-xs ${active ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${letter}</span>
+                    <span class="text-sm font-medium pt-0.5">${opt}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${selected !== undefined ? `
+              <div class="flex justify-end">
+                <button onclick="clearExamSelection()" class="text-xs font-bold text-rose-600 dark:text-rose-400 px-3 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40">Clear Selection</button>
+              </div>
+            ` : ''}
+
+            <p class="text-[11px] text-center text-slate-400 pt-2">Tip: Swipe left or right to navigate questions</p>
+          </div>
+        </main>
+
+        <!-- Fixed Bottom Navigation Bar -->
+        <footer class="safe-bottom shrink-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-3 sm:px-5 py-3">
+          <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+            <button onclick="goExamQuestion(${ex.currentIndex - 1})" ${ex.currentIndex === 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs sm:text-sm font-bold disabled:opacity-40">← Prev</button>
+            <button onclick="state.paletteOpen = !state.paletteOpen; render();" class="px-4 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-bold">⊞ Palette (${answeredCount}/${total})</button>
+            ${isLast
+              ? `<button onclick="confirmSubmitExam()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-bold">Finish ✓</button>`
+              : `<button onclick="goExamQuestion(${ex.currentIndex + 1})" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-bold">Next →</button>`
+            }
+          </div>
+        </footer>
+
+        <!-- Slide-Up Question Palette Drawer -->
+        ${state.paletteOpen ? `
+          <div onclick="if(event.target===this){state.paletteOpen=false;render();}" class="fixed inset-0 z-40 bg-slate-950/60 flex items-end justify-center">
+            <div class="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl p-5 safe-bottom max-h-[75vh] flex flex-col">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-base">Question Palette</h3>
+                <button onclick="state.paletteOpen=false;render();" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">✕</button>
+              </div>
+              <div class="scroll-body grid grid-cols-5 sm:grid-cols-7 gap-2 pb-2">
+                ${ex.questions.map((_, i) => {
+                  const ans = ex.answers[i] !== undefined;
+                  const flg = !!ex.flagged[i];
+                  const cur = i === ex.currentIndex;
+                  let cls = 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
+                  if (flg) cls = 'bg-amber-400 text-slate-950';
+                  else if (ans) cls = 'bg-emerald-600 text-white';
+                  return `<button onclick="goExamQuestion(${i})" class="h-11 rounded-xl font-bold text-sm ${cls} ${cur ? 'ring-2 ring-indigo-600 ring-offset-2 dark:ring-offset-slate-900' : ''}">${i + 1}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    // --- RESULT REVIEW SCREEN (#results) ---
+    function renderResultReviewScreen() {
+      const res = state.db.results.find(r => r.id === state.reviewResultId) || state.db.results.find(r => r.studentKey === state.session?.studentKey);
+      if (!res) return `<div class="p-8 text-center"><p>No result found.</p><button onclick="navigate('#home')" class="mt-4 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold">Back Home</button></div>`;
+
+      return `
+        <header class="safe-top shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
+          <button onclick="navigate('#home')" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">← Home</button>
+          <div class="font-bold text-sm truncate">${esc(res.examTitle)}</div>
+          <span class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">${res.percentage}%</span>
+        </header>
+
+        <main class="scroll-body safe-bottom p-4 sm:p-6">
+          <div class="max-w-3xl mx-auto space-y-4">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div class="p-3.5 rounded-2xl bg-indigo-600 text-white col-span-2 sm:col-span-1">
+                <div class="text-[11px] uppercase opacity-80 font-bold">Score</div>
+                <div class="text-2xl font-extrabold font-mono">${res.score}/${res.maxScore}</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div class="text-[11px] uppercase text-slate-500 font-bold">Accuracy</div>
+                <div class="text-lg font-extrabold">${res.accuracy}%</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div class="text-[11px] uppercase text-emerald-600 font-bold">Correct</div>
+                <div class="text-lg font-extrabold text-emerald-600">${res.correct}</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div class="text-[11px] uppercase text-rose-600 font-bold">Wrong</div>
+                <div class="text-lg font-extrabold text-rose-600">${res.wrong}</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div class="text-[11px] uppercase text-slate-500 font-bold">Skipped</div>
+                <div class="text-lg font-extrabold">${res.skipped}</div>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              ${(res.answers || []).map((a, i) => {
+                const isRight = a.selectedIndex === a.correctIndex;
+                const isSkip = a.selectedIndex === -1;
+                return `
+                  <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold">
+                      <span>Q${i + 1}</span>
+                      <span class="${isSkip ? 'text-slate-500' : isRight ? 'text-emerald-600' : 'text-rose-600'}">${isSkip ? '⏭️ Skipped' : isRight ? '✅ Correct' : '❌ Wrong'}</span>
+                    </div>
+                    <div class="font-semibold text-sm">${a.text}</div>
+                    <div class="space-y-1.5 text-xs">
+                      ${a.options.map((opt, idx) => {
+                        let cls = 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700';
+                        if (idx === a.correctIndex) cls = 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 text-emerald-800 dark:text-emerald-200 font-semibold';
+                        else if (idx === a.selectedIndex) cls = 'bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-800 dark:text-rose-200 font-semibold';
+                        return `<div class="p-2.5 rounded-xl border ${cls}">${String.fromCharCode(65 + idx)}. ${opt}</div>`;
+                      }).join('')}
+                    </div>
+                    ${a.explanation ? `<div class="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 text-xs text-slate-700 dark:text-slate-300"><strong>Explanation:</strong> ${a.explanation}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </main>
+      `;
+    }
+
+    // ============================================================================
+    // 13. MASTER CONTROL PANEL (#master) — 7 DEDICATED TABS
+    // ============================================================================
+    function renderMasterPinScreen() {
+      return `
+        <div class="scroll-body safe-top safe-bottom flex items-center justify-center p-4">
+          <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="font-extrabold text-lg">🔐 Master Control Panel</h2>
+              <button onclick="navigate(state.session ? '#home' : '#login')" class="text-xs font-bold text-slate-500">← Back</button>
+            </div>
+            <form onsubmit="unlockMaster(event)" class="space-y-4">
+              <input id="master-pin-input" type="password" inputmode="numeric" required placeholder="Enter Master PIN (Default: 1234)" class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center font-mono text-lg tracking-widest" />
+              <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">Unlock Panel</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function unlockMaster(e) {
+      e.preventDefault();
+      const val = document.getElementById('master-pin-input').value.trim();
+      if (val === String(state.db.settings.masterPin || '1234')) {
+        state.masterUnlocked = true;
+        render();
+      } else {
+        showToast('Invalid Master PIN.', 'error');
+      }
+    }
+
+    function renderMasterPanel() {
+      const tabs = [
+        { id: 'classes', label: '1. Classes' },
+        { id: 'chapters', label: '2. Chapters' },
+        { id: 'exams', label: '3. MCQ Exams' },
+        { id: 'results', label: '4. Results' },
+        { id: 'students', label: '5. Students' },
+        { id: 'notices', label: '6. Notices & Doubts' },
+        { id: 'settings', label: '7. Settings' }
+      ];
+
+      let content = '';
+      if (state.masterTab === 'classes') content = renderMasterClasses();
+      else if (state.masterTab === 'chapters') content = renderMasterChapters();
+      else if (state.masterTab === 'exams') content = renderMasterExams();
+      else if (state.masterTab === 'results') content = renderMasterResults();
+      else if (state.masterTab === 'students') content = renderMasterStudents();
+      else if (state.masterTab === 'notices') content = renderMasterNoticesDoubts();
+      else content = renderMasterSettings();
+
+      return `
+        <header class="safe-top shrink-0 bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-extrabold text-sm sm:text-base truncate">⚙️ Master Control Panel</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10 font-mono">${esc(state.syncStatus)}</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="syncFromCloud(false)" class="px-2.5 py-1.5 rounded-lg bg-white/10 text-xs font-bold">🔄 Sync</button>
+            <button onclick="navigate(state.session ? '#home' : '#login')" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-xs font-bold">Exit Master</button>
+          </div>
+        </header>
+
+        <div class="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          ${tabs.map(t => `
+            <button onclick="state.masterTab='${t.id}'; render();" class="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${state.masterTab === t.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${t.label}</button>
+          `).join('')}
+        </div>
+
+        <main class="scroll-body safe-bottom p-4">
+          <div class="max-w-5xl mx-auto space-y-4">
+            ${content}
+          </div>
+        </main>
+      `;
+    }
+
+    // --- MASTER TAB 1: CLASSES ---
+    function renderMasterClasses() {
+      return `
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-base">Manage Classes</h3>
+          <button onclick="openClassModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Class</button>
+        </div>
+        <div class="space-y-2.5">
+          ${state.db.classes.map(c => `
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-sm">${esc(c.name)}</div>
+                <div class="text-xs text-slate-500">ID: ${esc(c.id)}</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="toggleClassMcq('${esc(c.id)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${c.mcqEnabled !== false ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'}">
+                  MCQ: ${c.mcqEnabled !== false ? 'ON' : 'OFF'}
+                </button>
+                <button onclick="openClassModal('${esc(c.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Edit</button>
+                <button onclick="deleteClass('${esc(c.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-bold">Delete</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function openClassModal(classId = null) {
+      const existing = classId ? state.db.classes.find(c => c.id === classId) : null;
+      openModal(
+        existing ? 'Edit Class' : 'Add Class',
+        `<form id="cls-form" class="space-y-3">
+          <input id="cls-name" type="text" required value="${esc(existing ? existing.name : '')}" placeholder="e.g. Class 11 — Physics" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </form>`,
+        `<button onclick="saveClass('${esc(classId || '')}')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save Class</button>`
+      );
+    }
+
+    function saveClass(classId) {
+      const name = document.getElementById('cls-name').value.trim();
+      if (!name) return showToast('Enter class name.', 'error');
+      if (classId) {
+        const c = state.db.classes.find(x => x.id === classId);
+        if (c) c.name = name;
+      } else {
+        state.db.classes.push({ id: uid('cls'), name, mcqEnabled: true });
+      }
+      closeModal();
+      masterSaveAll('Class saved!');
+    }
+
+    function toggleClassMcq(classId) {
+      const c = state.db.classes.find(x => x.id === classId);
+      if (!c) return;
+      c.mcqEnabled = c.mcqEnabled === false;
+      masterSaveAll(`MCQ ${c.mcqEnabled ? 'enabled' : 'locked'} for ${c.name}`);
+    }
+
+    function deleteClass(classId) {
+      confirmDialog('Delete Class?', 'This removes the class from the list.', () => {
+        state.db.classes = state.db.classes.filter(c => c.id !== classId);
+        masterSaveAll('Class deleted!');
+      }, 'Delete', true);
+    }
+
+    // --- MASTER TAB 2: CHAPTERS ---
+    function renderMasterChapters() {
+      const chapters = [...state.db.chapters].sort((a, b) => (a.order || 0) - (b.order || 0));
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-extrabold text-base">Study Notes / Chapters</h3>
+          <div class="flex items-center gap-2">
+            <button onclick="sortChaptersAZ()" class="px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold">Sort A–Z</button>
+            <button onclick="openChapterModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Chapter</button>
+          </div>
+        </div>
+        <div class="space-y-2.5">
+          ${chapters.map((ch, idx) => `
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-bold text-sm truncate">${esc(ch.title)}</div>
+                <div class="text-xs text-slate-500">${esc(getClassName(ch.classId))} • ${esc(ch.subject || 'General')} • ${ch.format.toUpperCase()}</div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="moveChapter('${esc(ch.id)}', -1)" ${idx === 0 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold disabled:opacity-30">↑</button>
+                <button onclick="moveChapter('${esc(ch.id)}', 1)" ${idx === chapters.length - 1 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold disabled:opacity-30">↓</button>
+                <button onclick="previewChapter('${esc(ch.id)}')" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 text-xs font-bold">Preview</button>
+                <button onclick="openChapterModal('${esc(ch.id)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold">Edit</button>
+                <button onclick="deleteChapter('${esc(ch.id)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-bold">Delete</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function openChapterModal(chId = null) {
+      const ch = chId ? state.db.chapters.find(c => c.id === chId) : null;
+      const clsOpts = state.db.classes.map(c => `<option value="${esc(c.id)}" ${ch && ch.classId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+      openModal(
+        ch ? 'Edit Chapter' : 'Upload / Add Chapter',
+        `<div class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="ch-title" type="text" value="${esc(ch ? ch.title : '')}" placeholder="Chapter Title" class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            <input id="ch-subject" type="text" value="${esc(ch ? ch.subject : '')}" placeholder="Subject (e.g. Physics)" class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <select id="ch-class" class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">${clsOpts}</select>
+            <select id="ch-format" class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+              <option value="html" ${!ch || ch.format === 'html' ? 'selected' : ''}>HTML Notes</option>
+              <option value="text" ${ch && ch.format === 'text' ? 'selected' : ''}>Plain Text</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">Load from .html / .txt file (optional)</label>
+            <input type="file" accept=".html,.htm,.txt,.md" onchange="loadChapterFile(event)" class="text-xs" />
+          </div>
+          <textarea id="ch-content" rows="8" placeholder="Paste HTML or text notes here... Supports $...$ and $$...$$ KaTeX." class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">${esc(ch ? ch.content : '')}</textarea>
+        </div>`,
+        `<button onclick="saveChapter('${esc(chId || '')}')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save Chapter</button>`,
+        'max-w-2xl'
+      );
+    }
+
+    function loadChapterFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('ch-content').value = reader.result;
+        if (!document.getElementById('ch-title').value) {
+          document.getElementById('ch-title').value = file.name.replace(/\.[^.]+$/, '');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function saveChapter(chId) {
+      const title = document.getElementById('ch-title').value.trim();
+      const subject = document.getElementById('ch-subject').value.trim();
+      const classId = document.getElementById('ch-class').value;
+      const format = document.getElementById('ch-format').value;
+      const content = document.getElementById('ch-content').value;
+      if (!title || !classId) return showToast('Title and Class required.', 'error');
+
+      if (chId) {
+        const ch = state.db.chapters.find(c => c.id === chId);
+        if (ch) Object.assign(ch, { title, subject, classId, format, content });
+      } else {
+        const maxOrder = state.db.chapters.reduce((m, c) => Math.max(m, c.order || 0), 0);
+        state.db.chapters.push({ id: uid('ch'), title, subject, classId, format, content, order: maxOrder + 1, createdAt: Date.now() });
+      }
+      closeModal();
+      masterSaveAll('Chapter saved!');
+    }
+
+    function moveChapter(chId, dir) {
+      const sorted = [...state.db.chapters].sort((a, b) => (a.order || 0) - (b.order || 0));
+      const idx = sorted.findIndex(c => c.id === chId);
+      const target = idx + dir;
+      if (target < 0 || target >= sorted.length) return;
+      [sorted[idx], sorted[target]] = [sorted[target], sorted[idx]];
+      sorted.forEach((c, i) => { c.order = i + 1; });
+      masterSaveAll('Order updated!');
+    }
+
+    function sortChaptersAZ() {
+      const sorted = [...state.db.chapters].sort((a, b) => a.title.localeCompare(b.title));
+      sorted.forEach((c, i) => { c.order = i + 1; });
+      masterSaveAll('Chapters sorted A–Z!');
+    }
+
+    function previewChapter(chId) {
+      const ch = state.db.chapters.find(c => c.id === chId);
+      if (!ch) return;
+      const body = ch.format === 'html' ? ch.content : `<pre class="whitespace-pre-wrap text-sm">${esc(ch.content)}</pre>`;
+      openModal(`Preview: ${esc(ch.title)}`, `<div class="note-prose">${body}</div>`, '', 'max-w-2xl');
+    }
+
+    function deleteChapter(chId) {
+      confirmDialog('Delete Chapter?', 'This chapter will be permanently removed.', () => {
+        state.db.chapters = state.db.chapters.filter(c => c.id !== chId);
+        masterSaveAll('Chapter deleted!');
+      }, 'Delete', true);
+    }
+
+    // --- MASTER TAB 3: MCQ EXAMS ---
+    function renderMasterExams() {
+      return `
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-base">MCQ Exams</h3>
+          <button onclick="openExamModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Create Exam</button>
+        </div>
+        <div class="space-y-3">
+          ${state.db.exams.map(ex => `
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div class="font-bold text-sm sm:text-base">${esc(ex.title)}</div>
+                  <div class="text-xs text-slate-500">${esc(getClassName(ex.classId))} • ${ex.questions.length} Qs • ${ex.durationMin}m • +${ex.posMark}/-${ex.negMark}</div>
+                </div>
+                <button onclick="toggleExamSchedule('${esc(ex.id)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${ex.scheduleEnabled ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'}">
+                  Schedule: ${ex.scheduleEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button onclick="openQuestionsModal('${esc(ex.id)}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">Questions / Import (${ex.questions.length})</button>
+                <button onclick="previewExam('${esc(ex.id)}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 text-xs font-bold">Preview</button>
+                <button onclick="openExamModal('${esc(ex.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Settings</button>
+                <button onclick="deleteExam('${esc(ex.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-bold">Delete</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function openExamModal(exId = null) {
+      const ex = exId ? state.db.exams.find(e => e.id === exId) : null;
+      const clsOpts = state.db.classes.map(c => `<option value="${esc(c.id)}" ${ex && ex.classId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+      openModal(
+        ex ? 'Edit Exam Settings' : 'Create MCQ Exam',
+        `<div class="space-y-3 text-sm">
+          <input id="ex-title" type="text" value="${esc(ex ? ex.title : '')}" placeholder="Exam Title" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          <div class="grid grid-cols-2 gap-2.5">
+            <select id="ex-class" class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${clsOpts}</select>
+            <input id="ex-subject" type="text" value="${esc(ex ? ex.subject : '')}" placeholder="Subject" class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <div><label class="text-[11px] font-bold text-slate-500">Min</label><input id="ex-dur" type="number" value="${ex ? ex.durationMin : 15}" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="text-[11px] font-bold text-slate-500">+Mark</label><input id="ex-pos" type="number" step="0.25" value="${ex ? ex.posMark : 4}" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="text-[11px] font-bold text-slate-500">-Mark</label><input id="ex-neg" type="number" step="0.25" value="${ex ? ex.negMark : 1}" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="text-[11px] font-bold text-slate-500">Tab Limit</label><input id="ex-tab" type="number" value="${ex ? ex.tabSwitchLimit : 3}" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="text-[11px] font-bold text-slate-500">Start Window</label><input id="ex-start" type="datetime-local" value="${esc(ex ? ex.startTime : '')}" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" /></div>
+            <div><label class="text-[11px] font-bold text-slate-500">End Window</label><input id="ex-end" type="datetime-local" value="${esc(ex ? ex.endTime : '')}" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" /></div>
+          </div>
+          <div class="flex flex-wrap gap-4 pt-1 text-xs font-semibold">
+            <label class="flex items-center gap-2"><input id="ex-sched" type="checkbox" ${ex && ex.scheduleEnabled ? 'checked' : ''} /> Schedule ON</label>
+            <label class="flex items-center gap-2"><input id="ex-shuf-q" type="checkbox" ${!ex || ex.shuffleQuestions ? 'checked' : ''} /> Shuffle Questions</label>
+            <label class="flex items-center gap-2"><input id="ex-shuf-o" type="checkbox" ${ex && ex.shuffleOptions ? 'checked' : ''} /> Shuffle Options</label>
+          </div>
+        </div>`,
+        `<button onclick="saveExam('${esc(exId || '')}')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save Exam</button>`
+      );
+    }
+
+    function saveExam(exId) {
+      const title = document.getElementById('ex-title').value.trim();
+      const classId = document.getElementById('ex-class').value;
+      if (!title || !classId) return showToast('Title & Class required.', 'error');
+      const data = {
+        title,
+        classId,
+        subject: document.getElementById('ex-subject').value.trim(),
+        durationMin: Number(document.getElementById('ex-dur').value || 10),
+        posMark: Number(document.getElementById('ex-pos').value || 1),
+        negMark: Number(document.getElementById('ex-neg').value || 0),
+        tabSwitchLimit: Number(document.getElementById('ex-tab').value || 3),
+        scheduleEnabled: document.getElementById('ex-sched').checked,
+        startTime: document.getElementById('ex-start').value,
+        endTime: document.getElementById('ex-end').value,
+        shuffleQuestions: document.getElementById('ex-shuf-q').checked,
+        shuffleOptions: document.getElementById('ex-shuf-o').checked
+      };
+      if (exId) {
+        const ex = state.db.exams.find(e => e.id === exId);
+        if (ex) Object.assign(ex, data);
+      } else {
+        state.db.exams.push({ id: uid('ex'), ...data, createdAt: Date.now(), retakeGrants: [], questions: [] });
+      }
+      closeModal();
+      masterSaveAll('Exam saved!');
+    }
+
+    function toggleExamSchedule(exId) {
+      const ex = state.db.exams.find(e => e.id === exId);
+      if (!ex) return;
+      ex.scheduleEnabled = !ex.scheduleEnabled;
+      masterSaveAll(`Schedule ${ex.scheduleEnabled ? 'ON' : 'OFF'}`);
+    }
+
+    function deleteExam(exId) {
+      confirmDialog('Delete Exam?', 'This will delete the exam and its questions.', () => {
+        state.db.exams = state.db.exams.filter(e => e.id !== exId);
+        masterSaveAll('Exam deleted!');
+      }, 'Delete', true);
+    }
+
+    function previewExam(exId) {
+      const ex = state.db.exams.find(e => e.id === exId);
+      if (!ex) return;
+      const html = ex.questions.length ? ex.questions.map((q, i) => `
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-1.5 text-xs">
+          <div class="font-bold">Q${i + 1}. ${q.text}</div>
+          ${q.options.map((o, idx) => `<div class="${idx === q.correctIndex ? 'text-emerald-600 font-bold' : ''}">${String.fromCharCode(65 + idx)}) ${o}</div>`).join('')}
+          ${q.explanation ? `<div class="text-slate-500 pt-1">Exp: ${q.explanation}</div>` : ''}
+        </div>
+      `).join('') : '<p class="text-sm text-slate-500">No questions yet.</p>';
+      openModal(`Preview: ${esc(ex.title)}`, html, '', 'max-w-2xl');
+    }
+
+    function openQuestionsModal(exId) {
+      const ex = state.db.exams.find(e => e.id === exId);
+      if (!ex) return;
+      openModal(
+        `Questions — ${esc(ex.title)}`,
+        `<div class="space-y-4">
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-2">
+            <div class="font-bold text-xs uppercase text-indigo-600">Bulk Import (Plain Text or EduMaster HTML)</div>
+            <textarea id="bulk-q-input" rows="5" placeholder="1. What is $2+2$?\nA) 3\nB) 4\nC) 5\nD) 6\nAnswer: B\nExplanation: $2+2=4$" class="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+            <button onclick="importBulkQuestions('${esc(exId)}')" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Import Questions</button>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-2">
+            <div class="font-bold text-xs uppercase text-emerald-600">Add Single Question</div>
+            <input id="sq-text" type="text" placeholder="Question text (supports $KaTeX$)" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+            <div class="grid grid-cols-2 gap-2">
+              <input id="sq-a" type="text" placeholder="Option A" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+              <input id="sq-b" type="text" placeholder="Option B" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+              <input id="sq-c" type="text" placeholder="Option C" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+              <input id="sq-d" type="text" placeholder="Option D" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="sq-ans" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+                <option value="0">Correct: A</option><option value="1">Correct: B</option><option value="2">Correct: C</option><option value="3">Correct: D</option>
+              </select>
+              <input id="sq-exp" type="text" placeholder="Explanation (optional)" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+            </div>
+            <button onclick="addSingleQuestion('${esc(exId)}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ Add Question</button>
+          </div>
+
+          <div class="space-y-2">
+            <div class="font-bold text-xs uppercase text-slate-500">Existing Questions (${ex.questions.length})</div>
+            ${ex.questions.map((q, i) => `
+              <div class="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                <span class="truncate"><strong>Q${i + 1}.</strong> ${esc(q.text)}</span>
+                <button onclick="deleteExamQuestion('${esc(exId)}', ${i})" class="text-rose-600 font-bold shrink-0">✕</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>`,
+        '',
+        'max-w-2xl'
+      );
+    }
+
+    function addSingleQuestion(exId) {
+      const ex = state.db.exams.find(e => e.id === exId);
+      const text = document.getElementById('sq-text').value.trim();
+      const opts = ['sq-a', 'sq-b', 'sq-c', 'sq-d'].map(id => document.getElementById(id).value.trim()).filter(Boolean);
+      if (!ex || !text || opts.length < 2) return showToast('Enter question & at least 2 options.', 'error');
+      ex.questions.push({
+        id: uid('q'),
+        text,
+        options: opts,
+        correctIndex: Math.min(Number(document.getElementById('sq-ans').value), opts.length - 1),
+        explanation: document.getElementById('sq-exp').value.trim()
+      });
+      masterSaveAll('Question added!');
+      openQuestionsModal(exId);
+    }
+
+    function importBulkQuestions(exId) {
+      const ex = state.db.exams.find(e => e.id === exId);
+      const raw = document.getElementById('bulk-q-input').value.trim();
+      if (!ex || !raw) return;
+
+      const added = [];
+      // Try EduMaster HTML format (.mcq-item)
+      if (raw.includes('<div') && raw.includes('mcq')) {
+        const doc = new DOMParser().parseFromString(raw, 'text/html');
+        doc.querySelectorAll('.mcq-item, .question-block').forEach(el => {
+          const text = el.querySelector('.q-text, h3, p')?.innerHTML?.trim() || '';
+          const opts = [...el.querySelectorAll('.opt, li')].map(o => o.innerHTML.trim());
+          const ansAttr = Number(el.getAttribute('data-answer') || 0);
+          const exp = el.querySelector('.explanation')?.innerHTML?.trim() || '';
+          if (text && opts.length >= 2) added.push({ id: uid('q'), text, options: opts, correctIndex: ansAttr, explanation: exp });
+        });
+      } else {
+        // Numbered plain text parser
+        const blocks = raw.split(/\n(?=\d+[\.\)]\s)/);
+        blocks.forEach(b => {
+          const lines = b.split('\n').map(l => l.trim()).filter(Boolean);
+          if (lines.length < 3) return;
+          const text = lines[0].replace(/^\d+[\.\)]\s*/, '');
+          const opts = [];
+          let correctIndex = 0, explanation = '';
+          lines.slice(1).forEach(l => {
+            if (/^[A-Da-d][\.\)]\s*/.test(l)) opts.push(l.replace(/^[A-Da-d][\.\)]\s*/, ''));
+            else if (/^(Answer|Ans)\s*:/i.test(l)) {
+              const ch = l.split(':')[1].trim().toUpperCase().charCodeAt(0) - 65;
+              if (ch >= 0 && ch <= 3) correctIndex = ch;
+            } else if (/^(Explanation|Exp)\s*:/i.test(l)) {
+              explanation = l.split(':').slice(1).join(':').trim();
+            }
+          });
+          if (text && opts.length >= 2) added.push({ id: uid('q'), text, options: opts, correctIndex, explanation });
+        });
+      }
+
+      if (!added.length) return showToast('Could not parse questions. Check format.', 'error');
+      ex.questions.push(...added);
+      masterSaveAll(`Imported ${added.length} question(s)!`);
+      openQuestionsModal(exId);
+    }
+
+    function deleteExamQuestion(exId, idx) {
+      const ex = state.db.exams.find(e => e.id === exId);
+      if (!ex) return;
+      ex.questions.splice(idx, 1);
+      masterSaveAll('Question removed!');
+      openQuestionsModal(exId);
+    }
+
+    // --- MASTER TAB 4: EXAM RESULTS ---
+    function renderMasterResults() {
+      const exOpts = `<option value="ALL">All Exams</option>` + state.db.exams.map(e => `<option value="${esc(e.id)}" ${state.masterResultExamFilter === e.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('');
+      const filtered = state.db.results
+        .filter(r => state.masterResultExamFilter === 'ALL' || r.examId === state.masterResultExamFilter)
+        .sort((a, b) => b.score - a.score || a.timeTakenSec - b.timeTakenSec);
+
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <select onchange="state.masterResultExamFilter=this.value; render();" class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold">${exOpts}</select>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="exportResultsCSV()" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">⬇ CSV</button>
+            ${state.masterResultExamFilter !== 'ALL' ? `
+              <button onclick="openQuestionAnalytics('${esc(state.masterResultExamFilter)}')" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">📊 Q-Analytics</button>
+              <button onclick="openWhoMissedModal('${esc(state.masterResultExamFilter)}')" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">🕵️ Who Missed</button>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          ${filtered.length ? filtered.map((r, rankIdx) => {
+            const ex = state.db.exams.find(e => e.id === r.examId);
+            const hasRetake = ex && (ex.retakeGrants || []).includes(r.studentKey);
+            return `
+              <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="font-bold text-sm">#${rankIdx + 1} ${esc(r.studentName)} <span class="font-mono text-indigo-600 dark:text-indigo-400">(${r.score}/${r.maxScore} • ${r.percentage}%)</span></div>
+                  <div class="text-xs text-slate-500">${esc(r.examTitle)} • Tab Switches: ${r.tabSwitches || 0} • ${fmtDate(r.submittedAt)}</div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button onclick="openDetailedResultModal('${esc(r.id)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold">Details</button>
+                  <button onclick="copyWhatsAppReport('${esc(r.id)}', ${rankIdx + 1})" class="px-2.5 py-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold">WhatsApp</button>
+                  <button onclick="toggleRetakeGrant('${esc(r.examId)}', '${esc(r.studentKey)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${hasRetake ? 'bg-amber-100 text-amber-800' : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300'}">${hasRetake ? 'Lock Retake' : 'Allow Retake'}</button>
+                  <button onclick="deleteResultAttempt('${esc(r.id)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-bold">Delete</button>
+                </div>
+              </div>
+            `;
+          }).join('') : `<div class="p-8 text-center text-sm text-slate-500 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">No results found.</div>`}
+        </div>
+      `;
+    }
+
+    function openDetailedResultModal(resId) {
+      const r = state.db.results.find(x => x.id === resId);
+      if (!r) return;
+      const html = `
+        <div class="grid grid-cols-3 gap-2 text-center text-xs">
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800"><strong>Score</strong><br/>${r.score}/${r.maxScore}</div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800"><strong>Accuracy</strong><br/>${r.accuracy}%</div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800"><strong>Tab Switches</strong><br/>${r.tabSwitches || 0}</div>
+        </div>
+        <div class="space-y-2">
+          ${(r.answers || []).map((a, i) => `
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
+              <div class="font-bold">Q${i + 1}: ${a.text}</div>
+              <div class="mt-1">Selected: <strong>${a.selectedIndex >= 0 ? a.options[a.selectedIndex] : 'Skipped'}</strong> | Correct: <strong class="text-emerald-600">${a.options[a.correctIndex]}</strong></div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      openModal(`Result — ${esc(r.studentName)}`, html, '', 'max-w-2xl');
+    }
+
+    function copyWhatsAppReport(resId, rank) {
+      const r = state.db.results.find(x => x.id === resId);
+      if (!r) return;
+      const msg = `*EduMaster Exam Report*\nStudent: ${r.studentName}\nExam: ${r.examTitle}\nRank: #${rank}\nScore: ${r.score}/${r.maxScore} (${r.percentage}%)\nAccuracy: ${r.accuracy}%\nCorrect: ${r.correct} | Wrong: ${r.wrong} | Skipped: ${r.skipped}\nTime Taken: ${fmtDuration(r.timeTakenSec)}`;
+      copyText(msg, 'WhatsApp parent summary copied!');
+    }
+
+    function toggleRetakeGrant(examId, studentKey) {
+      const ex = state.db.exams.find(e => e.id === examId);
+      if (!ex) return;
+      ex.retakeGrants = ex.retakeGrants || [];
+      if (ex.retakeGrants.includes(studentKey)) {
+        ex.retakeGrants = ex.retakeGrants.filter(k => k !== studentKey);
+        masterSaveAll('Retake locked.');
+      } else {
+        ex.retakeGrants.push(studentKey);
+        masterSaveAll('Retake granted!');
+      }
+    }
+
+    function deleteResultAttempt(resId) {
+      confirmDialog('Delete Result?', 'This removes the attempt from results & leaderboard.', () => {
+        state.db.results = state.db.results.filter(r => r.id !== resId);
+        masterSaveAll('Attempt deleted!');
+      }, 'Delete', true);
+    }
+
+    function exportResultsCSV() {
+      const rows = state.db.results.filter(r => state.masterResultExamFilter === 'ALL' || r.examId === state.masterResultExamFilter);
+      const header = ['Student', 'Exam', 'Score', 'MaxScore', 'Percentage', 'Accuracy', 'Correct', 'Wrong', 'Skipped', 'TabSwitches', 'SubmittedAt'];
+      const csv = [header.join(','), ...rows.map(r => [
+        `"${r.studentName}"`, `"${r.examTitle}"`, r.score, r.maxScore, r.percentage, r.accuracy, r.correct, r.wrong, r.skipped, r.tabSwitches || 0, `"${fmtDate(r.submittedAt)}"`
+      ].join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `edumaster_results_${Date.now()}.csv`;
+      a.click();
+    }
+
+    function openQuestionAnalytics(examId) {
+      const rows = state.db.results.filter(r => r.examId === examId);
+      const stats = {};
+      rows.forEach(r => (r.answers || []).forEach(a => {
+        stats[a.questionId] = stats[a.questionId] || { text: a.text, right: 0, total: 0 };
+        stats[a.questionId].total++;
+        if (a.selectedIndex === a.correctIndex) stats[a.questionId].right++;
+      }));
+      const sorted = Object.values(stats).sort((a, b) => (a.right / a.total) - (b.right / b.total));
+      const html = sorted.length ? sorted.map((s, i) => {
+        const pct = Math.round((s.right / s.total) * 100);
+        return `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs space-y-1">
+          <div class="flex justify-between font-bold"><span>#${i + 1} Hardest</span><span class="${pct < 50 ? 'text-rose-600' : 'text-emerald-600'}">${pct}% correct (${s.right}/${s.total})</span></div>
+          <div>${s.text}</div>
+        </div>`;
+      }).join('') : '<p class="text-sm text-slate-500">No data yet.</p>';
+      openModal('📊 Question-Wise Analytics', html, '', 'max-w-xl');
+    }
+
+    function openWhoMissedModal(examId) {
+      const ex = state.db.exams.find(e => e.id === examId);
+      if (!ex) return;
+      const takenKeys = new Set(state.db.results.filter(r => r.examId === examId).map(r => r.studentKey));
+      const missed = state.db.students.filter(s => s.classId === ex.classId && !s.expelled && !takenKeys.has(s.key));
+      const html = missed.length
+        ? missed.map(s => `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-sm font-semibold">${esc(s.name)} <span class="text-xs text-slate-500 font-normal">(Last active: ${fmtDate(s.lastActive)})</span></div>`).join('')
+        : '<p class="text-sm text-emerald-600 font-semibold text-center py-4">🎉 Every student in this class has submitted!</p>';
+      openModal(`🕵️ Who Missed — ${esc(ex.title)}`, html);
+    }
+
+    // --- MASTER TAB 5: STUDENT LOGINS & EXPEL ---
+    function renderMasterStudents() {
+      const now = Date.now();
+      const list = state.db.students.filter(s => !state.masterStudentActiveOnly || (now - (s.lastActive || 0) < 180000));
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h3 class="font-extrabold text-base">Students (${list.length})</h3>
+            <button onclick="state.masterStudentActiveOnly=!state.masterStudentActiveOnly; render();" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.masterStudentActiveOnly ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-800'}">● Active Now</button>
+          </div>
+          <button onclick="openManualExpelModal()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">🚫 Expel by Name</button>
+        </div>
+
+        <div class="space-y-2.5">
+          ${list.map(s => {
+            const isOnline = (now - (s.lastActive || 0)) < 180000;
+            return `
+              <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-sm flex items-center gap-2">
+                      <span class="w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                      ${esc(s.name)}
+                      ${s.expelled ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">EXPELLED</span>' : ''}
+                    </div>
+                    <div class="text-xs text-slate-500">${esc(getClassName(s.classId))} • Logins: ${s.totalLogins || 1} • First: ${fmtDate(s.firstLogin)} • Last: ${fmtDate(s.lastLogin)}</div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button onclick="resetStudentPin('${esc(s.key)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold">Reset PIN</button>
+                    <button onclick="toggleExpelStudent('${esc(s.key)}')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${s.expelled ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-50 dark:bg-rose-950/50 text-rose-600'}">${s.expelled ? 'Reinstate' : 'Expel'}</button>
+                  </div>
+                </div>
+                <details class="text-xs text-slate-500">
+                  <summary class="cursor-pointer font-semibold">All Logins History (${(s.loginHistory || []).length})</summary>
+                  <div class="mt-1.5 flex flex-wrap gap-1.5">${(s.loginHistory || []).map(ts => `<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">${fmtDate(ts)}</span>`).join('')}</div>
+                </details>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function resetStudentPin(key) {
+      const s = state.db.students.find(x => x.key === key);
+      if (!s) return;
+      s.pin = '';
+      masterSaveAll(`PIN reset for ${s.name}. They can set a new PIN on next login.`);
+    }
+
+    function toggleExpelStudent(key) {
+      const s = state.db.students.find(x => x.key === key);
+      if (!s) return;
+      if (s.expelled) {
+        s.expelled = false;
+        s.expelReason = '';
+        masterSaveAll(`${s.name} reinstated!`);
+      } else {
+        openModal(
+          `Expel ${esc(s.name)}`,
+          `<input id="expel-reason" type="text" placeholder="Optional reason (shown to student)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />`,
+          `<button onclick="confirmExpel('${esc(key)}')" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Expel Student</button>`,
+          'max-w-sm'
+        );
+      }
+    }
+
+    function confirmExpel(key) {
+      const s = state.db.students.find(x => x.key === key);
+      if (!s) return;
+      s.expelled = true;
+      s.expelReason = document.getElementById('expel-reason').value.trim();
+      closeModal();
+      masterSaveAll(`${s.name} expelled.`);
+    }
+
+    function openManualExpelModal() {
+      const clsOpts = state.db.classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+      openModal(
+        'Manual Expel by Name',
+        `<div class="space-y-3">
+          <input id="m-expel-name" type="text" placeholder="Student Full Name" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          <select id="m-expel-cls" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">${clsOpts}</select>
+          <input id="m-expel-reason" type="text" placeholder="Optional reason" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>`,
+        `<button onclick="doManualExpel()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Expel</button>`,
+        'max-w-sm'
+      );
+    }
+
+    function doManualExpel() {
+      const name = document.getElementById('m-expel-name').value.trim();
+      const classId = document.getElementById('m-expel-cls').value;
+      const reason = document.getElementById('m-expel-reason').value.trim();
+      if (!name || !classId) return showToast('Name & Class required.', 'error');
+      const key = makeStudentKey(name, classId);
+      let s = state.db.students.find(x => x.key === key);
+      if (s) { s.expelled = true; s.expelReason = reason; }
+      else state.db.students.push({ key, name, classId, pin: '', firstLogin: 0, lastLogin: 0, lastActive: 0, totalLogins: 0, loginHistory: [], expelled: true, expelReason: reason });
+      closeModal();
+      masterSaveAll(`${name} expelled.`);
+    }
+
+    // --- MASTER TAB 6: NOTICES & DOUBTS ---
+    function renderMasterNoticesDoubts() {
+      const clsOpts = `<option value="ALL">All Classes</option>` + state.db.classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-3">
+            <h3 class="font-extrabold text-base">📌 Publish Notice</h3>
+            <form onsubmit="publishNotice(event)" class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <select id="not-cls" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">${clsOpts}</select>
+              <input id="not-title" type="text" required placeholder="Notice Title" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+              <textarea id="not-body" rows="2" required placeholder="Announcement details..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"></textarea>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Publish Notice</button>
+            </form>
+            ${state.db.notices.map(n => `
+              <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
+                <div class="text-xs"><div class="font-bold">${esc(n.title)} <span class="text-indigo-500">(${esc(getClassName(n.classId))})</span></div><p class="text-slate-500 mt-1">${esc(n.body)}</p></div>
+                <button onclick="deleteNotice('${esc(n.id)}')" class="text-rose-600 font-bold text-xs">✕</button>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="space-y-3">
+            <h3 class="font-extrabold text-base">💬 Student Doubts (${state.db.doubts.length})</h3>
+            ${state.db.doubts.map(d => `
+              <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                <div class="flex justify-between text-slate-500"><span><strong>${esc(d.studentName)}</strong> (${esc(getClassName(d.classId))})</span><button onclick="deleteDoubt('${esc(d.id)}')" class="text-rose-600 font-bold">Delete</button></div>
+                <div class="font-semibold text-sm">${esc(d.question)}</div>
+                <div class="flex gap-2">
+                  <input id="rep-${esc(d.id)}" type="text" value="${esc(d.reply || '')}" placeholder="Write reply..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                  <button onclick="replyDoubt('${esc(d.id)}')" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold">Reply</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function publishNotice(e) {
+      e.preventDefault();
+      state.db.notices.unshift({
+        id: uid('not'),
+        classId: document.getElementById('not-cls').value,
+        title: document.getElementById('not-title').value.trim(),
+        body: document.getElementById('not-body').value.trim(),
+        createdAt: Date.now()
+      });
+      masterSaveAll('Notice published!');
+    }
+
+    function deleteNotice(id) {
+      state.db.notices = state.db.notices.filter(n => n.id !== id);
+      masterSaveAll('Notice deleted!');
+    }
+
+    function replyDoubt(id) {
+      const d = state.db.doubts.find(x => x.id === id);
+      if (!d) return;
+      d.reply = document.getElementById(`rep-${id}`).value.trim();
+      d.repliedAt = Date.now();
+      masterSaveAll('Reply saved!');
+    }
+
+    function deleteDoubt(id) {
+      state.db.doubts = state.db.doubts.filter(d => d.id !== id);
+      masterSaveAll('Doubt deleted!');
+    }
+
+    // --- MASTER TAB 7: SETTINGS ---
+    function renderMasterSettings() {
+      return `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 class="font-extrabold text-base">Portal Settings</h3>
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Master PIN</label>
+              <div class="flex gap-2">
+                <input id="set-pin" type="text" value="${esc(state.db.settings.masterPin || '1234')}" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm" />
+                <button onclick="saveMasterPin()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Update</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+              <span class="text-sm font-semibold">Class Leaderboard (🏆 Ranks)</span>
+              <button onclick="toggleLeaderboard()" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${state.db.settings.leaderboardEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-800'}">${state.db.settings.leaderboardEnabled ? 'ON' : 'OFF'}</button>
+            </div>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 class="font-extrabold text-base">Cloud & Backup</h3>
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Google Apps Script Web App URL (CLOUD_API_URL)</label>
+              <div class="flex gap-2">
+                <input id="set-cloud-url" type="url" value="${esc(CLOUD_API_URL)}" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+                <button onclick="saveCloudUrl()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Save</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button onclick="downloadBackup()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">⬇ Download Backup (.json)</button>
+              <label class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold cursor-pointer">
+                ⬆ Restore Backup (.json)
+                <input type="file" accept=".json" onchange="restoreBackup(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function saveMasterPin() {
+      const pin = document.getElementById('set-pin').value.trim();
+      if (!pin) return showToast('PIN cannot be empty.', 'error');
+      state.db.settings.masterPin = pin;
+      masterSaveAll('Master PIN updated!');
+    }
+
+    function toggleLeaderboard() {
+      state.db.settings.leaderboardEnabled = !state.db.settings.leaderboardEnabled;
+      masterSaveAll(`Leaderboard ${state.db.settings.leaderboardEnabled ? 'ON' : 'OFF'}`);
+    }
+
+    function saveCloudUrl() {
+      CLOUD_API_URL = document.getElementById('set-cloud-url').value.trim();
+      localStorage.setItem(STORAGE_KEYS.CLOUD_URL, CLOUD_API_URL);
+      state.hasSyncedCloudOnce = !CLOUD_API_URL;
+      showToast(CLOUD_API_URL ? 'Cloud URL saved! Syncing...' : 'Switched to Local Demo mode.', 'info');
+      syncFromCloud(false);
+    }
+
+    function downloadBackup() {
+      const blob = new Blob([JSON.stringify(state.db, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `edumaster_backup_${Date.now()}.json`;
+      a.click();
+    }
+
+    function restoreBackup(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed.classes)) throw new Error('Invalid backup');
+          state.db = parsed;
+          masterSaveAll('Backup restored successfully!');
+        } catch {
+          showToast('Invalid JSON backup file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ============================================================================
+    // 14. BOOTSTRAP
+    // ============================================================================
+    window.addEventListener('hashchange', handleRouteChange);
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      loadLocalDB();
+      if (CLOUD_API_URL) {
+        state.initialLoading = true;
+        syncFromCloud(true);
+      }
+      handleRouteChange();
+    });
+  </script>
+</body>
+</html>
