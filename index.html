@@ -82,6 +82,7 @@
       DB: 'knowledgehub_db_v3',
       MISTAKES: 'knowledgehub_mistakes_v3',
       BOOKMARKS: 'knowledgehub_bookmarks_v3',
+      SEEN: 'knowledgehub_seen_v3',
       HISTORY: 'knowledgehub_history_v3',
       PAUSED: 'knowledgehub_paused_v3',
       THEME: 'knowledgehub_theme_v3',
@@ -374,6 +375,7 @@
       db: null,
       mistakes: [],       // [{ questionId, selectedText, wrongAt }]
       bookmarks: [],      // [questionId, ...]
+      seenQuestions: [],  // [questionId, ...] for No-Repeat progress tracking
       history: [],        // [{ id, title, categoryId, mode, score, maxScore, percentage, accuracy, correct, wrong, skipped, timeTakenSec, submittedAt, answers }]
       resultQueue: [],    // Offline pending results for Google Sheets
       pausedExam: null,
@@ -385,6 +387,7 @@
       launcherCount: '10',
       launcherMode: 'practice', // 'practice' | 'exam'
       launcherShuffleOpts: true,
+      launcherUnseenFirst: true,
 
       // Active exam state
       activeTest: null,
@@ -575,7 +578,7 @@
     }
 
     // ============================================================================
-    // 4. STORAGE & CLOUD AUTO-SYNC
+    // 4. STORAGE, NO-REPEAT PROGRESS & CLOUD AUTO-SYNC
     // ============================================================================
     function loadStorage() {
       try {
@@ -594,6 +597,7 @@
 
       try { state.mistakes = JSON.parse(localStorage.getItem(STORAGE_KEYS.MISTAKES) || '[]'); } catch { state.mistakes = []; }
       try { state.bookmarks = JSON.parse(localStorage.getItem(STORAGE_KEYS.BOOKMARKS) || '[]'); } catch { state.bookmarks = []; }
+      try { state.seenQuestions = JSON.parse(localStorage.getItem(STORAGE_KEYS.SEEN) || '[]'); } catch { state.seenQuestions = []; }
       try { state.history = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]'); } catch { state.history = []; }
       try { state.resultQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.RESULT_QUEUE) || '[]'); } catch { state.resultQueue = []; }
       try { state.pausedExam = JSON.parse(localStorage.getItem(STORAGE_KEYS.PAUSED) || 'null'); } catch { state.pausedExam = null; }
@@ -606,11 +610,59 @@
     function saveDB() { localStorage.setItem(STORAGE_KEYS.DB, JSON.stringify(state.db)); }
     function saveMistakes() { localStorage.setItem(STORAGE_KEYS.MISTAKES, JSON.stringify(state.mistakes)); }
     function saveBookmarks() { localStorage.setItem(STORAGE_KEYS.BOOKMARKS, JSON.stringify(state.bookmarks)); }
+    function saveSeenQuestions() { localStorage.setItem(STORAGE_KEYS.SEEN, JSON.stringify(state.seenQuestions)); }
     function saveHistory() { localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history)); }
     function saveResultQueue() { localStorage.setItem(STORAGE_KEYS.RESULT_QUEUE, JSON.stringify(state.resultQueue)); }
     function savePaused() {
       if (state.pausedExam) localStorage.setItem(STORAGE_KEYS.PAUSED, JSON.stringify(state.pausedExam));
       else localStorage.removeItem(STORAGE_KEYS.PAUSED);
+    }
+
+    function markQuestionsSeen(ids) {
+      if (!Array.isArray(ids) || !ids.length) return;
+      const set = new Set(state.seenQuestions);
+      let changed = false;
+      ids.forEach(id => {
+        if (id && !set.has(id)) {
+          set.add(id);
+          changed = true;
+        }
+      });
+      if (changed) {
+        state.seenQuestions = Array.from(set);
+        saveSeenQuestions();
+      }
+    }
+
+    function getCategoryProgress(catId) {
+      const pool = getFilteredPool(catId);
+      const seenSet = new Set(state.seenQuestions);
+      const seenCount = pool.filter(q => seenSet.has(q.id)).length;
+      const total = pool.length;
+      const unseenCount = Math.max(0, total - seenCount);
+      const pct = total ? Math.round((seenCount / total) * 100) : 0;
+      return { total, seenCount, unseenCount, pct };
+    }
+
+    function resetCategoryProgress(catId) {
+      const cat = getCategory(catId);
+      confirmDialog(
+        `Reset ${cat.name} Progress?`,
+        `This resets your "practiced" tracker for ${cat.name} so all questions become unseen again.`,
+        () => {
+          if (catId === 'ALL') {
+            state.seenQuestions = [];
+          } else {
+            const catIds = new Set(getFilteredPool(catId).map(q => q.id));
+            state.seenQuestions = state.seenQuestions.filter(id => !catIds.has(id));
+          }
+          saveSeenQuestions();
+          showToast(`Progress reset for ${cat.name}!`, 'info');
+          render();
+        },
+        'Reset Progress',
+        false
+      );
     }
 
     function toggleBookmark(questionId) {
@@ -630,14 +682,16 @@
     function resetLocalStats() {
       confirmDialog(
         'Reset Local Stats?',
-        'This clears your Exam History, Mistake Notebook, and Bookmarks on this device. Your Question Bank will NOT be deleted.',
+        'This clears your Exam History, Mistake Notebook, Bookmarks, and Completed Progress on this device. Your Question Bank will NOT be deleted.',
         () => {
           state.history = [];
           state.mistakes = [];
           state.bookmarks = [];
+          state.seenQuestions = [];
           saveHistory();
           saveMistakes();
           saveBookmarks();
+          saveSeenQuestions();
           showToast('Local stats reset.', 'info');
           render();
         },
@@ -712,7 +766,6 @@
       }
     }
 
-    // Debounced Auto-Push for Master edits (guarded by hasSyncedCloudOnce)
     function scheduleAutoPush(toastMsg = 'Saved!') {
       saveDB();
       if (toastMsg) showToast(toastMsg, 'success');
@@ -789,17 +842,27 @@
       else handleRouteChange();
     }
 
+    function openCategoryLauncher(catId) {
+      state.selectedCategory = catId || 'ALL';
+      navigate(`#category/${encodeURIComponent(state.selectedCategory)}`);
+    }
+
     function handleRouteChange() {
       const hash = window.location.hash || '#home';
       const routeChanged = state.route !== hash;
       state.route = hash;
-      if (hash === '#mistakes') {
+
+      if (hash.startsWith('#category/')) {
+        const catId = decodeURIComponent(hash.slice('#category/'.length)) || 'ALL';
+        state.selectedCategory = catId;
+      } else if (hash === '#mistakes') {
         state.homeTab = 'mistakes';
       } else if (hash === '#bookmarks') {
         state.homeTab = 'bookmarks';
       } else if (hash === '#home') {
         if (state.homeTab !== 'mistakes' && state.homeTab !== 'bookmarks') state.homeTab = 'exams';
       }
+
       if (hash !== '#exam') stopTimer();
       render({ resetScroll: routeChanged });
     }
@@ -812,7 +875,13 @@
         pauseActiveExam();
         return true;
       }
-      if (state.route === '#results' || state.route === '#master' || state.route === '#mistakes' || state.route === '#bookmarks') {
+      if (
+        state.route.startsWith('#category/') ||
+        state.route === '#results' ||
+        state.route === '#master' ||
+        state.route === '#mistakes' ||
+        state.route === '#bookmarks'
+      ) {
         state.homeTab = 'exams';
         navigate('#home');
         return true;
@@ -821,7 +890,7 @@
     };
 
     // ============================================================================
-    // 6. RANDOM QUIZ ENGINE, PAUSE/RESUME & MISTAKES
+    // 6. RANDOM QUIZ ENGINE (UNSEEN-FIRST NO-REPEAT), PAUSE/RESUME & MISTAKES
     // ============================================================================
     function getFilteredPool(catId) {
       return state.db.questions.filter(q => catId === 'ALL' || q.categoryId === catId);
@@ -832,9 +901,30 @@
       if (!pool.length) return showToast('No questions found in this category.', 'warning');
 
       const count = state.launcherCount === 'ALL' ? pool.length : Math.min(Number(state.launcherCount), pool.length);
-      const picked = fisherYatesShuffle(pool).slice(0, count);
-      const cat = getCategory(state.selectedCategory);
+      let picked = [];
 
+      if (state.launcherUnseenFirst) {
+        const seenSet = new Set(state.seenQuestions);
+        const unseen = pool.filter(q => !seenSet.has(q.id));
+        const seen = pool.filter(q => seenSet.has(q.id));
+
+        if (unseen.length === 0) {
+          showToast('🎉 All questions completed! Starting a fresh shuffled review.', 'info');
+          picked = fisherYatesShuffle(pool).slice(0, count);
+        } else if (unseen.length >= count) {
+          picked = fisherYatesShuffle(unseen).slice(0, count);
+        } else {
+          picked = [
+            ...fisherYatesShuffle(unseen),
+            ...fisherYatesShuffle(seen).slice(0, count - unseen.length)
+          ];
+          showToast(`Includes all ${unseen.length} remaining unseen question(s)!`, 'info');
+        }
+      } else {
+        picked = fisherYatesShuffle(pool).slice(0, count);
+      }
+
+      const cat = getCategory(state.selectedCategory);
       launchQuizSession({
         title: cat.name,
         categoryId: state.selectedCategory,
@@ -983,6 +1073,8 @@
       t.answers[t.currentIndex] = optIdx;
 
       const q = t.questions[t.currentIndex];
+      markQuestionsSeen([q.id]);
+
       if (t.mode === 'practice') {
         if (optIdx !== q.correctIndex) {
           recordMistake(q.id, q.options[optIdx]);
@@ -1037,16 +1129,21 @@
       stopTimer();
 
       let correct = 0, wrong = 0, skipped = 0;
+      const seenIds = [];
+
       const answerReview = t.questions.map((q, i) => {
         const sel = t.answers[i] !== undefined ? t.answers[i] : -1;
         if (sel === -1) {
           skipped++;
-        } else if (sel === q.correctIndex) {
-          correct++;
-          if (t.isMistakeRetry) removeMistake(q.id, true);
         } else {
-          wrong++;
-          recordMistake(q.id, q.options[sel]);
+          seenIds.push(q.id);
+          if (sel === q.correctIndex) {
+            correct++;
+            if (t.isMistakeRetry) removeMistake(q.id, true);
+          } else {
+            wrong++;
+            recordMistake(q.id, q.options[sel]);
+          }
         }
         return {
           questionId: q.id,
@@ -1058,6 +1155,8 @@
           explanation: q.explanation || ''
         };
       });
+
+      markQuestionsSeen(seenIds);
 
       const pos = Number(t.positive ?? 1);
       const neg = Number(t.negative ?? 0.33);
@@ -1090,7 +1189,6 @@
       if (state.history.length > 50) state.history = state.history.slice(0, 50);
       saveHistory();
 
-      // Push result to Google Sheet or queue offline
       const sheetPayload = {
         category: t.title,
         mode: t.mode,
@@ -1168,7 +1266,7 @@
     }
 
     // ============================================================================
-    // 7. SMART HTML, PLAIN TEXT & JSON IMPORTERS (WITH DUPLICATE DETECTION)
+    // 7. SMART HTML, Q&A AUTO-MCQ, PLAIN TEXT & JSON IMPORTERS
     // ============================================================================
     function parseHtmlMcqs(rawHtml, defaultCatId, defaultTopic) {
       const doc = new DOMParser().parseFromString(rawHtml || '', 'text/html');
@@ -1294,14 +1392,12 @@
       });
     }
 
-    // Smart One-Liner (Question - Answer) to 4-Option MCQ Auto-Generator
     function parseOneLinerToMcqs(rawText, defaultCatId, defaultTopic) {
       const lines = String(rawText || '')
         .split(/\r?\n/)
         .map(l => l.trim())
         .filter(l => l && !/^(?:\[Page\s*\d+\]|KERALA\s*PSC|APSOCK|PSCCK|SRALA|FRAMA|GK\.COM|TERALA)/i.test(l));
 
-      // Merge wrapped lines belonging to the same numbered question
       const numberedCount = lines.filter(l => /^\d+\.\s*/.test(l)).length;
       const entries = [];
       if (numberedCount >= 3) {
@@ -1319,7 +1415,6 @@
         entries.push(...lines.map(l => l.replace(/^\d+\.\s*/, '')));
       }
 
-      // Extract (question, answer) pairs using the last dash separator
       const pairs = [];
       for (const entry of entries) {
         const match = entry.match(/^([\s\S]+?)\s+[-–—]\s+([^\-–—]+)$/) || entry.match(/^([\s\S]+?)[-–—]\s*([^\-–—]+)$/);
@@ -1332,7 +1427,6 @@
       }
       if (!pairs.length) return [];
 
-      // Group unique answers by type so distractors look realistic
       const classify = ans => {
         if (/^\d{4}$/.test(ans)) return 'year';
         if (/\b\d{4}\b/.test(ans)) return 'date';
@@ -1349,7 +1443,6 @@
         const samePool = Array.from(buckets[type]).filter(x => x !== p.a);
         let distractors = fisherYatesShuffle(samePool).slice(0, 3);
 
-        // Fallback if fewer than 3 distractors exist in the same bucket
         if (distractors.length < 3 && type === 'year') {
           const y = parseInt(p.a, 10);
           [y - 3, y - 1, y + 1, y + 2, y + 4].forEach(cand => {
@@ -1492,13 +1585,12 @@
     }
 
     // ============================================================================
-    // 8. RENDERERS — SCROLL-PRESERVING ENGINE, SIDEBAR, HOME, MISTAKES, BOOKMARKS
+    // 8. RENDERERS — SCROLL-PRESERVING ENGINE, SIDEBAR, HOME, LAUNCHER, EXAM
     // ============================================================================
     function render(options = {}) {
       const app = document.getElementById('app');
       if (!app) return;
 
-      // Capture scroll positions & active input focus before DOM update
       const prevMainScroll = app.querySelector('.scroll-body')?.scrollTop || 0;
       const prevInnerScrolls = {};
       app.querySelectorAll('[data-scroll-id]').forEach(el => {
@@ -1516,6 +1608,8 @@
         html = renderResultsScreen();
       } else if (state.route === '#master') {
         html = state.masterUnlocked ? renderMasterPanel() : renderMasterPin();
+      } else if (state.route.startsWith('#category/')) {
+        html = renderCategoryLauncherScreen();
       } else {
         html = renderHomeScreen();
       }
@@ -1524,7 +1618,6 @@
 
       if (state.route === '#exam' && state.activeTest) attachSwipe();
 
-      // Restore scroll positions synchronously unless explicitly reset
       const newMainScroll = app.querySelector('.scroll-body');
       if (newMainScroll) {
         newMainScroll.scrollTop = options.resetScroll ? 0 : prevMainScroll;
@@ -1536,7 +1629,6 @@
         });
       }
 
-      // Restore input focus & cursor position (e.g. Master search bar)
       if (focusState) {
         const restored = document.getElementById(focusState.id);
         if (restored) {
@@ -1585,11 +1677,10 @@
             </div>
 
             <div data-scroll-id="sidebar-scroll" class="scroll-body p-4 space-y-5">
-              <!-- Quick Navigation -->
               <div class="space-y-1.5">
                 <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-1">Navigation</div>
                 <button onclick="state.homeTab='exams'; navigate('#home');" class="w-full px-3.5 py-2.5 rounded-xl text-left text-xs font-bold flex items-center justify-between ${state.route === '#home' && state.homeTab === 'exams' ? 'bg-indigo-600 text-white' : 'bg-slate-50 dark:bg-slate-800/70'}">
-                  <span>🏠 Home &amp; Quiz Launcher</span>
+                  <span>🏠 Home &amp; Categories</span>
                 </button>
                 <button onclick="state.homeTab='mistakes'; navigate('#mistakes');" class="w-full px-3.5 py-2.5 rounded-xl text-left text-xs font-bold flex items-center justify-between ${state.homeTab === 'mistakes' ? 'bg-rose-600 text-white' : 'bg-slate-50 dark:bg-slate-800/70'}">
                   <span>🧠 Mistake Notebook</span>
@@ -1604,7 +1695,6 @@
                 </button>
               </div>
 
-              <!-- Performance Stats Dashboard -->
               <div class="space-y-2">
                 <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-1">Performance Stats</div>
                 <div class="grid grid-cols-2 gap-2">
@@ -1627,7 +1717,6 @@
                 </div>
               </div>
 
-              <!-- Cloud Auto-Sync -->
               <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <span class="text-xs font-extrabold">☁️ Cloud Auto-Sync</span>
@@ -1640,7 +1729,6 @@
                 <button onclick="pullFromCloud(false)" class="w-full py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">${state.isSyncing ? 'Syncing...' : '🔄 Sync Now'}</button>
               </div>
 
-              <!-- Recent Exam History (Last 10) -->
               <div class="space-y-2">
                 <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-1">Recent Exam History</div>
                 ${state.history.length ? state.history.slice(0, 10).map(h => `
@@ -1654,7 +1742,6 @@
                 `).join('') : `<div class="text-xs text-slate-500 px-1">No exams taken yet.</div>`}
               </div>
 
-              <!-- Preferences -->
               <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
                 <button onclick="toggleTheme()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center justify-between">
                   <span>🌓 Toggle Dark / Light Mode</span>
@@ -1671,7 +1758,6 @@
 
     // --- HOME SCREEN ---
     function renderHomeScreen() {
-      const totalQs = state.db.questions.length;
       const mistakeCount = state.mistakes.length;
       const bookmarkCount = state.bookmarks.length;
 
@@ -1715,7 +1801,6 @@
               </div>
             ` : ''}
 
-            <!-- Home Tabs -->
             <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
               <button onclick="state.homeTab='exams'; navigate('#home');" class="py-2.5 rounded-xl text-xs font-extrabold transition ${state.homeTab === 'exams' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 dark:text-slate-400'}">
                 📚 Exams
@@ -1731,7 +1816,7 @@
             </div>
 
             ${state.homeTab === 'exams'
-              ? renderExamsHomeTab(totalQs)
+              ? renderExamsHomeTab()
               : state.homeTab === 'mistakes'
                 ? renderMistakesHomeTab()
                 : renderBookmarksHomeTab()}
@@ -1740,62 +1825,136 @@
       `;
     }
 
-    function renderExamsHomeTab(totalQs) {
-      const availableCount = getFilteredPool(state.selectedCategory).length;
-      const activeCat = getCategory(state.selectedCategory);
+    // --- VERTICAL CATEGORY LIST ON HOME ---
+    function renderExamsHomeTab() {
+      const categoriesList = [
+        { id: 'ALL', name: 'All Exams', icon: '🎯', positive: 1, negative: 0.33, timePerQ: 45, subtitle: 'Mixed questions from every category' },
+        ...state.db.categories.map(c => ({ ...c, subtitle: `+${c.positive ?? 1} / -${c.negative ?? 0.33} • ${c.timePerQ ?? 45}s per Q` }))
+      ];
 
       return `
-        <!-- Category Pills -->
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-          <button onclick="state.selectedCategory='ALL'; render();" class="px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${state.selectedCategory === 'ALL' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}">
-            🎯 All Exams (${totalQs})
-          </button>
-          ${state.db.categories.map(c => {
-            const cnt = state.db.questions.filter(q => q.categoryId === c.id).length;
-            return `<button onclick="state.selectedCategory='${esc(c.id)}'; render();" class="px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${state.selectedCategory === c.id ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}">${esc(c.icon || '📚')} ${esc(c.name)} (${cnt})</button>`;
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Select Exam Category</h2>
+            <span class="text-[11px] text-slate-400">${categoriesList.length} available</span>
+          </div>
+
+          ${categoriesList.map(c => {
+            const prog = getCategoryProgress(c.id);
+            const isComplete = prog.total > 0 && prog.unseenCount === 0;
+            return `
+              <button onclick="openCategoryLauncher('${esc(c.id)}')" class="w-full text-left p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 shadow-xs transition active:scale-[0.99] flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-3 w-full">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-2xl shrink-0">${esc(c.icon || '📚')}</div>
+                    <div class="min-w-0">
+                      <div class="font-extrabold text-base truncate">${esc(c.name)}</div>
+                      <div class="text-xs text-slate-500 truncate">${esc(c.subtitle)}</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${isComplete ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'}">
+                      ${isComplete ? '✓ Done' : `${prog.unseenCount} left`}
+                    </span>
+                    <span class="text-slate-400 font-bold text-lg">›</span>
+                  </div>
+                </div>
+
+                <div class="space-y-1 w-full">
+                  <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                    <span>Practiced: ${prog.seenCount} / ${prog.total}</span>
+                    <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400">${prog.pct}%</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-300 ${isComplete ? 'bg-emerald-500' : 'bg-indigo-600'}" style="width: ${prog.pct}%"></div>
+                  </div>
+                </div>
+              </button>
+            `;
           }).join('')}
         </div>
+      `;
+    }
 
-        <!-- Clean Random Quiz Launcher -->
-        <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="font-extrabold text-base sm:text-lg">🎲 Random Quiz Launcher</h2>
-              <p class="text-xs text-slate-500">Shuffles randomly from <strong>${esc(activeCat.name)}</strong> (${availableCount} questions)</p>
-            </div>
-            <span class="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
-              +${activeCat.positive ?? 1} / -${activeCat.negative ?? 0.33}
-            </span>
+    // --- DEDICATED CATEGORY RANDOM QUIZ LAUNCHER (#category/{id}) ---
+    function renderCategoryLauncherScreen() {
+      const cat = getCategory(state.selectedCategory);
+      const prog = getCategoryProgress(state.selectedCategory);
+      const isComplete = prog.total > 0 && prog.unseenCount === 0;
+
+      return `
+        <header class="safe-top shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 py-3">
+          <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+            <button onclick="state.homeTab='exams'; navigate('#home');" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">← Back</button>
+            <div class="font-extrabold text-sm sm:text-base truncate">${esc(cat.icon || '📚')} ${esc(cat.name)}</div>
+            <span class="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">+${cat.positive ?? 1}/-${cat.negative ?? 0.33}</span>
           </div>
+        </header>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">Question Count</label>
-              <div class="grid grid-cols-5 gap-1.5">
-                ${['5', '10', '20', '50', 'ALL'].map(n => `
-                  <button onclick="state.launcherCount='${n}'; render();" class="py-2.5 rounded-xl text-xs font-bold border transition ${state.launcherCount === n ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">${n === 'ALL' ? 'All' : n}</button>
-                `).join('')}
+        <main class="scroll-body safe-bottom p-4">
+          <div class="max-w-3xl mx-auto space-y-4">
+            <!-- Progress Overview Card -->
+            <div class="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-extrabold text-sm">Category Completion</div>
+                  <div class="text-xs text-slate-500">${prog.seenCount} of ${prog.total} questions practiced (${prog.unseenCount} unseen left)</div>
+                </div>
+                ${prog.seenCount > 0 ? `
+                  <button onclick="resetCategoryProgress('${esc(state.selectedCategory)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 hover:text-rose-600 text-xs font-bold shrink-0">↺ Reset</button>
+                ` : ''}
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-300 ${isComplete ? 'bg-emerald-500' : 'bg-indigo-600'}" style="width: ${prog.pct}%"></div>
               </div>
             </div>
-            <div>
-              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">Mode</label>
-              <div class="grid grid-cols-2 gap-1.5">
-                <button onclick="state.launcherMode='practice'; render();" class="py-2.5 rounded-xl text-xs font-bold border transition ${state.launcherMode === 'practice' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">Practice Mode</button>
-                <button onclick="state.launcherMode='exam'; render();" class="py-2.5 rounded-xl text-xs font-bold border transition ${state.launcherMode === 'exam' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">Exam Mode</button>
+
+            <!-- Random Quiz Launcher Card -->
+            <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+              <div>
+                <h2 class="font-extrabold text-base sm:text-lg">🎲 Random Quiz Launcher</h2>
+                <p class="text-xs text-slate-500">Configure your session for <strong>${esc(cat.name)}</strong></p>
               </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">Question Count</label>
+                  <div class="grid grid-cols-5 gap-1.5">
+                    ${['5', '10', '20', '50', 'ALL'].map(n => `
+                      <button onclick="state.launcherCount='${n}'; render();" class="py-2.5 rounded-xl text-xs font-bold border transition ${state.launcherCount === n ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">${n === 'ALL' ? 'All' : n}</button>
+                    `).join('')}
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">Mode</label>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button onclick="state.launcherMode='practice'; render();" class="py-2.5 rounded-xl text-xs font-bold border transition ${state.launcherMode === 'practice' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">Practice Mode</button>
+                    <button onclick="state.launcherMode='exam'; render();" class="py-2.5 rounded-xl text-xs font-bold border transition ${state.launcherMode === 'exam' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">Exam Mode</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="space-y-2.5 pt-1">
+                <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 cursor-pointer">
+                  <div>
+                    <div class="text-xs font-extrabold">✨ Unseen First (No Repeats)</div>
+                    <div class="text-[11px] text-slate-500">Guarantees you finish all ${prog.total} questions without repeats</div>
+                  </div>
+                  <input type="checkbox" ${state.launcherUnseenFirst ? 'checked' : ''} onchange="state.launcherUnseenFirst=this.checked; render();" class="w-4 h-4 rounded accent-indigo-600" />
+                </label>
+
+                <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 cursor-pointer">
+                  <span class="text-xs font-bold">🔀 Shuffle Options (A/B/C/D)</span>
+                  <input type="checkbox" ${state.launcherShuffleOpts ? 'checked' : ''} onchange="state.launcherShuffleOpts=this.checked;" class="w-4 h-4 rounded accent-indigo-600" />
+                </label>
+              </div>
+
+              <button onclick="startRandomTest()" ${prog.total === 0 ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm shadow-lg shadow-indigo-500/25 disabled:opacity-40 transition active:scale-[0.99]">
+                Start Random ${state.launcherMode === 'practice' ? 'Practice' : 'Mock Exam'} →
+              </button>
             </div>
           </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
-              <input type="checkbox" ${state.launcherShuffleOpts ? 'checked' : ''} onchange="state.launcherShuffleOpts=this.checked;" class="rounded" />
-              Shuffle Options (A/B/C/D)
-            </label>
-            <button onclick="startRandomTest()" ${availableCount === 0 ? 'disabled' : ''} class="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm shadow-lg shadow-indigo-500/25 disabled:opacity-40 transition active:scale-[0.99]">
-              Start Random ${state.launcherMode === 'practice' ? 'Practice' : 'Mock Exam'} →
-            </button>
-          </div>
-        </div>
+        </main>
       `;
     }
 
@@ -2064,7 +2223,6 @@
               </div>
             </div>
 
-            <!-- Post-Exam Review Filter Pills -->
             <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
               ${[
                 { id: 'ALL', label: `All (${res.answers.length})` },
@@ -2188,7 +2346,6 @@
       `;
     }
 
-    // --- MASTER TAB 1: IMPORT HTML / TEXT / JSON ---
     function renderMasterImportTab() {
       const catOpts = state.db.categories.map(c => `<option value="${esc(c.id)}" ${state.importTargetCat === c.id ? 'selected' : ''}>${esc(c.icon || '📚')} ${esc(c.name)}</option>`).join('');
 
@@ -2298,7 +2455,6 @@
       `;
     }
 
-    // --- MASTER TAB 2: CATEGORIES ---
     function renderMasterCategoriesTab() {
       return `
         <form onsubmit="addNewCategoryInline(event)" class="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
@@ -2393,7 +2549,6 @@
       }, 'Delete', true);
     }
 
-    // --- MASTER TAB 3: QUESTION BANK (WITH 50/PAGE PAGINATION) ---
     function renderMasterBankTab() {
       const catOpts = `<option value="ALL">All Categories</option>` + state.db.categories.map(c => `<option value="${esc(c.id)}" ${state.bankFilterCat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
       const term = state.bankSearch.toLowerCase();
@@ -2517,7 +2672,6 @@
       }, 'Clear All', true);
     }
 
-    // --- MASTER TAB 4: CLOUD & BACKUP ---
     function renderMasterCloudTab() {
       return `
         <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
@@ -2629,7 +2783,6 @@
         pullFromCloud(true);
         flushResultQueue(true);
       }
-      // Silent 60s background auto-pull while idle on Home
       autoPullInterval = setInterval(() => {
         if (navigator.onLine && document.visibilityState === 'visible' && (state.route === '#home' || state.route === '#mistakes' || state.route === '#bookmarks')) {
           pullFromCloud(true);
